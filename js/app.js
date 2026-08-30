@@ -26,7 +26,7 @@
 
   function renderSide(){
     const cur = sectionOf(location.hash.slice(1).split('?')[0]);
-    let h = '<div class="side-logo"><div class="t1">CRM + PCS</div><div class="t2">高保真交互原型 · 演示数据</div></div><div class="side-menu">';
+    let h = '<div class="side-logo"><div class="t1">PCS</div><div class="t2">高保真交互原型 · 演示数据</div></div><div class="side-menu">';
     NAV.forEach(n=>{
       h += '<a class="side-item'+(cur===n.path?' active':'')+'" href="#'+n.path+'"><span class="ic">'+n.icon+'</span>'+n.label+'</a>';
       if(n.path==='/pcs' && cur==='/pcs'){
