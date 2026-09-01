@@ -1,0 +1,20 @@
+# 知识卡导出索引文件
+schema_version: 1
+locale: zh-CN
+branch: main
+nodes_managed: true
+exported_at: "2026-08-30T08:00:15Z"
+modules:
+    "":
+        dir_name: PCS 项目管理系统高保真原型（前端单页应用）
+        title: PCS 项目管理系统高保真原型（前端单页应用）
+        scope:
+            - .
+            - css/
+            - js/
+            - .gitattributes
+            - index.html
+        source_files: []
+        children: []
+        depends_on: []
+        related_to: []

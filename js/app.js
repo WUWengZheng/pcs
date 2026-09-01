@@ -8,7 +8,8 @@
     { path:'/mine',      label:'我的',   icon:'☺' }
   ];
   const PCS_SUB = [
-    { path:'/pcs',          label:'项目总览' },
+    { path:'/pcs',          label:'执行中心' },
+    { path:'/pcs/overview', label:'项目总览' },
     { path:'/pcs/my',       label:'我的项目' },
     { path:'/pcs/exec',     label:'项目执行' },
     { path:'/pcs/risks',    label:'风险问题' },
@@ -33,7 +34,7 @@
         h += '<div class="side-sub">';
         PCS_SUB.forEach(s=>{
           const p = location.hash.slice(1).split('?')[0];
-          const act = (p===s.path) || (s.path==='/pcs' && (p==='/pcs'||p==='/pcs/projects')) ;
+          const act = (p===s.path) || (s.path==='/pcs/overview' && p==='/pcs/projects');
           h += '<a class="'+(act?'active':'')+'" href="#'+s.path+'">'+s.label+'</a>';
         });
         h += '</div>';
@@ -60,7 +61,8 @@
   Router.on('/customer/:id', (p)=>{ renderSide(); renderBottom(); CRM.customerDetail(mount, p.id); });
   Router.on('/sales', (p,q)=>{ renderSide(); renderBottom(); CRM.sales(mount, q); });
   Router.on('/contract/:id', (p)=>{ renderSide(); renderBottom(); CRM.contractDetail(mount, p.id); });
-  Router.on('/pcs', (p,q)=>{ renderSide(); renderBottom(); PCS.overview(mount); });
+  Router.on('/pcs', (p,q)=>{ renderSide(); renderBottom(); Center.render(mount, q); });
+  Router.on('/pcs/overview', ()=>{ renderSide(); renderBottom(); PCS.overview(mount); });
   Router.on('/pcs/projects', (p,q)=>{ renderSide(); renderBottom(); PCS.projects(mount, q); });
   Router.on('/pcs/my', ()=>{ renderSide(); renderBottom(); PCS.myProjects(mount); });
   Router.on('/pcs/exec', ()=>{ renderSide(); renderBottom(); PCS.execution(mount); });

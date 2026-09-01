@@ -1,6 +1,7 @@
 /* ===== window.DB:本地数据层(localStorage 持久化,可一键重置为演示数据) ===== */
 (function(){
   const DB_KEY = 'crm_pcs_proto_v3';
+  const DB_VERSION = 4;
   const TODAY = '2026-08-21';
 
   function uid(p){ return (p||'id') + '_' + Math.random().toString(36).slice(2,9); }
@@ -58,12 +59,13 @@
   }
 
   /* ---------- 由模板生成项目节点实例 ---------- */
+  const NODE_STATE = {d:'done', a:'active', p:'pending', s:'skipped'};
   function makeNodes(tpl, states){
     return tpl.nodes.map((n,i)=>{
       const st = (states && states[i]) || {};
       return {
         key:n.key, name:n.name, w:n.w, bucket:n.bucket, gate:!!n.gate, deps:n.deps||[],
-        status: st.s||'pending',
+        status: NODE_STATE[st.s] || 'pending',
         planStart: st.ps||'', planEnd: st.pe||'',
         actualStart: st.as||'', actualEnd: st.ae||'',
         owner: st.owner||'', note: st.note||'', skipReason: st.skipReason||''
@@ -463,7 +465,7 @@
     ];
 
     return {
-      version:3, today:TODAY,
+      version:DB_VERSION, today:TODAY,
       me:{name:'张伟', role:'项目负责人'},
       customers:customers, opportunities:opportunities, contracts:contracts,
       templates:templates, projects:projects, tasks:tasks, risks:risks,
@@ -479,7 +481,10 @@
     load(){
       try{
         const raw = localStorage.getItem(DB_KEY);
-        if(raw){ this.data = JSON.parse(raw); return; }
+        if(raw){
+          const data = JSON.parse(raw);
+          if(data && data.version === DB_VERSION){ this.data = data; return; }
+        }
       }catch(e){}
       this.data = seed();
       this.save();

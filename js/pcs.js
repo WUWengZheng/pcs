@@ -6,7 +6,7 @@
 
   function subnav(active){
     const items = [
-      ['#/pcs','项目总览'],['#/pcs/my','我的项目'],['#/pcs/exec','项目执行'],
+      ['#/pcs','执行中心'],['#/pcs/overview','项目总览'],['#/pcs/my','我的项目'],['#/pcs/exec','项目执行'],
       ['#/pcs/risks','风险问题'],['#/pcs/quality','质量管理'],['#/pcs/reviews','项目复盘']
     ];
     return '<div class="tabs show-m" style="margin-bottom:12px;background:#fff;border-radius:10px;border:1px solid var(--line)">'+
@@ -82,7 +82,7 @@
     const focusTop = focus.slice(0,6);
 
     let h = '<div class="page-head"><h1>PCS 项目执行中心</h1><div class="sub">项目进度、成本、质量与风险全过程管理 · 原型演示数据</div></div>';
-    h += subnav('/pcs');
+    h += subnav('/pcs/overview');
     h += '<div class="kpi-grid">'+kpis.map(k=>'<div class="kpi '+(k.cls||'')+'"><div class="k-label">'+k.l+'</div><div class="k-val">'+k.v+'</div></div>').join('')+'</div>';
 
     h += '<div class="panel panel-pad mt16"><div class="panel-title">项目经营提醒</div><div class="notice-bar mt12">'+
