@@ -9,9 +9,9 @@
     ov.className = 'overlay';
     const w = opt.width || 560;
     ov.innerHTML =
-      '<div class="modal" style="width:'+w+'px">'+
+      '<div class="modal" role="dialog" aria-modal="true" style="width:'+w+'px">'+
         '<div class="modal-head"><div class="mt">'+esc(opt.title||'')+'</div>'+
-        '<button class="modal-x" data-x>✕</button></div>'+
+        '<button class="modal-x" data-x aria-label="关闭">✕</button></div>'+
         '<div class="modal-body"></div>'+
         (opt.actions? '<div class="modal-foot"></div>':'')+
       '</div>';
@@ -31,6 +31,7 @@
     ov.addEventListener('mousedown', e=>{ if(e.target===ov && !opt.lock) close(); });
     ov.querySelector('[data-x]').onclick = close;
     root().appendChild(ov);
+    try{ ov.querySelector('[data-x]').focus(); }catch(e){}
     if(opt.onOpen) opt.onOpen(body, close);
     return { close, body };
   }
@@ -40,10 +41,12 @@
     mask.className = 'drawer-mask';
     const dr = document.createElement('div');
     dr.className = 'drawer';
+    dr.setAttribute('role','dialog');
+    dr.setAttribute('aria-modal','true');
     if(opt.width) dr.style.width = opt.width+'px';
     dr.innerHTML =
       '<div class="modal-head"><div class="mt">'+esc(opt.title||'')+'</div>'+
-      '<button class="modal-x" data-x>✕</button></div>'+
+      '<button class="modal-x" data-x aria-label="关闭">✕</button></div>'+
       '<div class="drawer-body"></div>';
     const body = dr.querySelector('.drawer-body');
     if(typeof opt.body === 'string') body.innerHTML = opt.body; else if(opt.body) body.appendChild(opt.body);
@@ -99,6 +102,11 @@
     return { close };
   }
 
+  /* 统一原型说明图标:代替满屏"待确认"文案,hover/focus 展示 Tooltip */
+  function info(tip){
+    return '<span class="info-ic" tabindex="0" role="note" aria-label="原型说明" data-tip="'+esc(tip)+'">ⓘ</span>';
+  }
+
   /* 状态徽标统一映射 */
   const BADGE = {
     '未开始':'gray','进行中':'blue','已完成':'green','延期':'red','阻塞':'orange','已跳过':'gray',
@@ -110,6 +118,9 @@
     '待评估':'orange','已采纳':'green','暂不采纳':'gray',
     '待开始':'gray','已同步':'green','已审核':'green','已生成':'blue','待完成':'orange','未开始 ':'gray',
     '已到货':'green','待到货':'blue','延期到货':'red','执行中':'blue','已签约':'green','草签':'gray',
+    '待验收':'orange','已验收':'green','售后期':'blue','已结项':'green','不适用':'gray','存在问题':'red',
+    '验收合格':'green','执行完成':'green','未进入售后':'gray','售后期满':'green',
+    '安装调试中':'blue','安装调试完成':'green','安装/调试完成':'green','未开始':'gray',
     '高':'red','中':'orange','低':'gray','open':'orange','done':'green'
   };
   function badge(text, cls){ return '<span class="badge '+(cls||BADGE[text]||'gray')+'">'+esc(text)+'</span>'; }
@@ -118,5 +129,5 @@
     return '<div class="prog-row"><div class="prog grow '+(cls||'')+'"'+(h?(' style="height:'+h+'px"'):'')+'><i style="width:'+Math.min(100,Math.max(0,pct))+'%"></i></div><span class="pct">'+pct+'%</span></div>';
   }
 
-  window.UI = { modal, drawer, toast, confirm:confirmBox, actionSheet, badge, progressBar };
+  window.UI = { modal, drawer, toast, confirm:confirmBox, actionSheet, badge, progressBar, info };
 })();

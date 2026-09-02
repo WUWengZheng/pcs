@@ -7,7 +7,7 @@
   function subnav(active){
     const items = [
       ['#/pcs','执行中心'],['#/pcs/overview','项目总览'],['#/pcs/my','我的项目'],['#/pcs/exec','项目执行'],
-      ['#/pcs/risks','风险问题'],['#/pcs/quality','质量管理'],['#/pcs/reviews','项目复盘']
+      ['#/pcs/risks','风险问题'],['#/pcs/quality','质量管理'],['#/pcs/reviews','项目复盘'],['#/pcs/grades','分级规则']
     ];
     return '<div class="tabs show-m" style="margin-bottom:12px;background:#fff;border-radius:10px;border:1px solid var(--line)">'+
       items.map(i=>'<button class="'+(('#'+active)===i[0]?'active':'')+'" onclick="location.hash=\''+i[0]+'\'">'+i[1]+'</button>').join('')+'</div>';
@@ -52,6 +52,10 @@
     const dist = {};
     BUCKETS.forEach(b=>dist[b]=0);
     running.forEach(p=>{ const b = DB.bucketOf(p); if(dist[b]==null) dist[b]=0; dist[b]++; });
+
+    /* 项目分级分布(演示分级,具体规则待管理制度确认) */
+    const gradeDist = {};
+    projects.forEach(p=>{ if(p.grade){ gradeDist[p.grade] = gradeDist[p.grade]||{n:0,amt:0}; gradeDist[p.grade].n++; gradeDist[p.grade].amt+=p.contractAmount; } });
 
     /* 经营提醒 */
     const delayRiskCnt = risky.length;
@@ -102,9 +106,30 @@
     });
     h += '</div></div></div>';
 
+    /* 项目分级分布 + 重点项目(体现分级目的:高等级项目优先获得管理注意力) */
+    h += '<div class="grid mt16" style="grid-template-columns:1fr 1.6fr">';
+    h += '<div class="panel panel-pad"><div class="panel-title">项目分级分布 <span class="demo-tag">演示分级 · 规则待确认</span></div><div class="grade-dist mt12">'+
+      ['A','B','C'].map(g=>{
+        const d = gradeDist[g]||{n:0,amt:0};
+        return '<div class="grade-dist-row" onclick="location.hash=\'#/pcs/projects?grade='+g+'\'"><span class="grade-tag '+g+'">'+g+'级项目</span><span class="grow small muted">'+d.n+' 个 · '+fmtMoney(d.amt)+'</span><span class="small faint">›</span></div>';
+      }).join('')+
+      '</div><div class="small faint mt12">项目等级 → 管理强度 → 资源配置。<a href="#/pcs/grades">分级规则 →</a></div></div>';
+    
+    const keyScore = x=>(x.grade==='A'?0:x.grade==='B'?1:2)*10 + (x.health!=='normal'?0:4) + (isDelayed(x)?0:2);
+    const keyProjects = running.slice().sort((a,b)=>keyScore(a)-keyScore(b)).slice(0,4);
+    h += '<div class="panel panel-pad"><div class="panel-title">重点项目(A级 + 存在风险优先)<span class="more" onclick="location.hash=\'#/pcs/projects\'">全部项目 →</span></div><div class="item-list mt8">';
+    keyProjects.forEach(p=>{
+      const pg = DB.progress(p);
+      h += '<div class="item" onclick="location.hash=\'#/pcs/project/'+p.id+'\'"><div class="it-main"><div class="it-title" style="display:flex;align-items:center;gap:6px;flex-wrap:wrap">'+Project.gradeTag(p)+'<span>'+esc(p.customerName)+' · '+esc(p.name)+'</span></div>'+
+        '<div class="it-sub">'+esc(DB.stageName(p))+' · 进度 '+pg+'%'+(isDelayed(p)?' · <span style="color:var(--red)">预计延期 '+daysBetween(p.planDelivery,p.estDelivery)+' 天</span>':'')+(p.healthReason?' · '+esc(p.healthReason):'')+'</div></div>'+
+        '<div class="it-right">'+healthBadge(p.health)+'</div></div>';
+    });
+    if(!keyProjects.length) h += '<div class="empty" style="padding:20px">暂无执行中项目</div>';
+    h += '</div></div></div>';
+    
     /* 重点项目卡片 */
-    h += '<div class="panel panel-pad mt16"><div class="panel-title">需要关注的项目<span class="more" onclick="location.hash=\'#/pcs/projects?f=risk\'">查看全部 →</span></div><div class="card-list mt12">';
-    const watch = running.filter(p=>p.health!=='normal').concat(running.filter(p=>p.health==='normal')).slice(0,4);
+    h += '<div class="panel panel-pad mt16"><div class="panel-title">需要关注的项目 <span class="more" onclick="location.hash=\'#/pcs/projects?f=risk\'">查看全部 →</span></div><div class="card-list mt12">';
+    const watch = running.slice().sort((a,b)=>keyScore(a)-keyScore(b)).slice(0,4);
     watch.forEach(p=>{
       const pg = DB.progress(p);
       h += '<div class="m-card" onclick="location.hash=\'#/pcs/project/'+p.id+'\'">'+
@@ -138,38 +163,41 @@
     else if(f==='done') list = list.filter(p=>p.status==='completed');
     if(q.stage) list = list.filter(p=>DB.bucketOf(p)===q.stage);
     if(q.type) list = list.filter(p=>p.type===q.type);
+    if(q.grade) list = list.filter(p=>p.grade===q.grade);
     if(q.owner) list = list.filter(p=>p.projectOwner===q.owner);
     if(q.cust) list = list.filter(p=>p.customerName.indexOf(q.cust)>=0);
 
     const owners = [...new Set(projects.map(p=>p.projectOwner))];
 
-    let h = '<div class="page-head"><h1>项目列表</h1><div class="sub">共 '+list.length+' 个项目 · 原型演示数据</div></div>' + subnav('/pcs/projects');
+    let h = '<div class="page-head"><h1>项目列表</h1><div class="sub">共 '+list.length+' 个项目 · 项目等级为演示分级,具体规则待管理制度确认</div></div>' + subnav('/pcs/projects');
 
     h += '<div class="seg" style="margin-bottom:12px">'+filters.map(x=>'<button class="'+(f===x[0]?'active':'')+'" onclick="location.hash=\'#/pcs/projects?f='+x[0]+'\'">'+x[1]+'</button>').join('')+'</div>';
 
     h += '<div class="filter-bar">'+
+      '<select id="f-grade"><option value="">项目等级</option><option value="A">A级</option><option value="B">B级</option><option value="C">C级</option></select>'+
       '<select id="f-type"><option value="">项目类型</option><option value="equipment">大型装备</option><option value="membrane">换膜/改造</option><option value="service">售后服务</option></select>'+
       '<select id="f-owner"><option value="">项目负责人</option>'+owners.map(o=>'<option>'+o+'</option>').join('')+'</select>'+
       '<select id="f-stage"><option value="">当前阶段</option>'+BUCKETS.map(b=>'<option>'+b+'</option>').join('')+'</select>'+
       '<input id="f-cust" placeholder="客户名称" style="width:130px">'+
       '<button class="btn sm" id="f-reset">重置</button>'+
       (q.stage? '<span class="badge blue">阶段:'+esc(q.stage)+'</span>':'')+
+      (q.grade? '<span class="badge blue">等级:'+esc(q.grade)+'级</span>':'')+
     '</div>';
 
     /* 桌面表格 */
     h += '<div class="panel d-only"><div class="tbl-wrap"><table class="tbl"><thead><tr>'+
-      '<th>项目名称</th><th>客户</th><th>类型</th><th>负责人</th><th>当前阶段</th><th>总体进度</th><th>合同金额</th><th>计划交付</th><th>预计交付</th><th>风险</th><th>成本</th><th>质量</th></tr></thead><tbody>';
+      '<th>项目名称</th><th>等级</th><th>负责人</th><th>当前阶段</th><th>总体进度</th><th>预计交付</th><th>风险</th><th>结项状态</th></tr></thead><tbody>';
     list.forEach(p=>{
       const pg = DB.progress(p);
       h += '<tr onclick="location.hash=\'#/pcs/project/'+p.id+'\'">'+
-        '<td><b>'+esc(p.name)+'</b></td><td class="muted">'+esc(p.customerName)+'</td><td>'+esc(p.typeName.replace('项目',''))+'</td><td>'+esc(p.projectOwner)+'</td>'+
+        '<td><b>'+esc(p.name)+'</b><div class="small muted">'+esc(p.customerName)+' · '+fmtMoney(p.contractAmount)+'</div></td>'+
+        '<td>'+Project.gradeTag(p)+'</td><td>'+esc(p.projectOwner)+'</td>'+
         '<td>'+esc(DB.stageName(p))+'</td>'+
         '<td style="min-width:110px">'+UI.progressBar(pg, isDelayed(p)?'red':'')+'</td>'+
-        '<td>'+fmtMoney(p.contractAmount)+'</td><td class="muted">'+p.planDelivery+'</td>'+
         '<td style="'+(isDelayed(p)?'color:var(--red);font-weight:600':'color:var(--muted)')+'">'+p.estDelivery+'</td>'+
-        '<td>'+riskBadge(p.riskLevel)+'</td><td>'+costBadge(p.costStatus)+'</td><td class="muted small">'+esc(p.qualityStatus)+'</td></tr>';
+        '<td>'+riskBadge(p.riskLevel)+'</td><td>'+UI.badge(DB.lifecycle(p))+'</td></tr>';
     });
-    if(!list.length) h += '<tr><td colspan="12"><div class="empty">暂无符合条件的项目</div></td></tr>';
+    if(!list.length) h += '<tr><td colspan="8"><div class="empty">暂无符合条件的项目</div></td></tr>';
     h += '</tbody></table></div></div>';
 
     /* 移动卡片 */
@@ -178,7 +206,7 @@
       const pg = DB.progress(p);
       h += '<div class="m-card" onclick="location.hash=\'#/pcs/project/'+p.id+'\'">'+
         '<div class="mc-title">'+esc(p.customerName)+'</div><div class="mc-sub">'+esc(p.name)+'</div>'+
-        '<div class="mc-row"><span class="badge blue">'+esc(DB.stageName(p))+'</span>'+riskBadge(p.riskLevel)+'</div>'+
+        '<div class="mc-row">'+Project.gradeTag(p)+'<span class="badge blue">'+esc(DB.stageName(p))+'</span>'+UI.badge(DB.lifecycle(p))+'</div>'+
         '<div class="mc-row">'+UI.progressBar(pg, isDelayed(p)?'red':'')+'</div>'+
         '<div class="mc-foot"><span>计划交付 '+dShort(p.planDelivery)+'</span>'+(p.health!=='normal'?'<span style="color:var(--orange)">'+esc(p.healthReason||'')+'</span>':'<span>'+fmtMoney(p.contractAmount)+'</span>')+'</div></div>';
     });
@@ -188,15 +216,17 @@
 
     /* 筛选事件 */
     const apply = ()=>{
-      const t = document.getElementById('f-type').value, o = document.getElementById('f-owner').value,
+      const g = document.getElementById('f-grade').value, t = document.getElementById('f-type').value, o = document.getElementById('f-owner').value,
             s = document.getElementById('f-stage').value, c = document.getElementById('f-cust').value.trim();
       let qs = '#/pcs/projects?f='+f;
+      if(g) qs+='&grade='+g;
       if(t) qs+='&type='+t; if(o) qs+='&owner='+encodeURIComponent(o);
       if(s) qs+='&stage='+encodeURIComponent(s); if(c) qs+='&cust='+encodeURIComponent(c);
       location.hash = qs;
     };
-    ['f-type','f-owner','f-stage'].forEach(id=>{ const el=document.getElementById(id); if(el) el.onchange=apply; });
+    ['f-grade','f-type','f-owner','f-stage'].forEach(id=>{ const el=document.getElementById(id); if(el) el.onchange=apply; });
     const ci = document.getElementById('f-cust'); if(ci) ci.onchange = apply;
+    if(q.grade) document.getElementById('f-grade').value = q.grade;
     if(q.type) document.getElementById('f-type').value = q.type;
     if(q.owner) document.getElementById('f-owner').value = q.owner;
     if(q.stage) document.getElementById('f-stage').value = q.stage;
@@ -270,23 +300,28 @@
     else if(f==='doing') list = list.filter(r=>r.status==='处理中');
     else if(f==='closed') list = list.filter(r=>r.status==='已关闭');
     if(q.cat) list = list.filter(r=>r.category===q.cat);
+    if(q.grade) list = list.filter(r=>{ const p=DB.get('projects',r.projectId); return p && p.grade===q.grade; });
     list = list.filter(r=>DB.get('projects', r.projectId));
 
     let h = '<div class="page-head row spread wrap"><div><h1>风险问题</h1><div class="sub">风险=可能发生,问题=已经发生 · 原型演示数据</div></div><button class="btn primary" id="r-add">+ 新增风险/问题</button></div>' + subnav('/pcs/risks');
 
-    h += '<div class="seg" style="margin-bottom:12px">'+
-      [['all','全部'],['risk','风险'],['issue','问题'],['open','开放'],['doing','处理中'],['closed','已关闭']].map(x=>'<button class="'+(f===x[0]?'active':'')+'" onclick="location.hash=\'#/pcs/risks?f='+x[0]+'\'">'+x[1]+'</button>').join('')+'</div>';
+    h += '<div class="row spread wrap" style="margin-bottom:12px"><div class="seg">'+
+      [['all','全部'],['risk','风险'],['issue','问题'],['open','开放'],['doing','处理中'],['closed','已关闭']].map(x=>'<button class="'+(f===x[0]?'active':'')+'" onclick="location.hash=\'#/pcs/risks?f='+x[0]+'\'">'+x[1]+'</button>').join('')+'</div>'+
+      '<div class="row" style="gap:6px"><select id="f-rg" style="padding:6px 10px;border:1px solid var(--line);border-radius:8px;background:#fff"><option value="">项目等级</option>'+
+      ['A','B','C'].map(g=>'<option value="'+g+'"'+(q.grade===g?' selected':'')+'>'+g+'级项目</option>').join('')+'</select>'+
+      (q.grade?'<button class="btn sm" id="f-rg-clear">清除</button>':'')+
+      '<span class="small faint">风险升级机制待确认</span></div></div>';
 
-    h += '<div class="panel d-only"><div class="tbl-wrap"><table class="tbl"><thead><tr><th>类型</th><th>标题</th><th>项目</th><th>类别</th><th>概率</th><th>影响</th><th>负责人</th><th>应对措施</th><th>截止</th><th>状态</th><th></th></tr></thead><tbody>';
+    h += '<div class="panel d-only"><div class="tbl-wrap"><table class="tbl"><thead><tr><th>类型</th><th>标题</th><th>项目</th><th>项目等级</th><th>类别</th><th>概率</th><th>影响</th><th>负责人</th><th>应对措施</th><th>截止</th><th>状态</th><th></th></tr></thead><tbody>';
     list.forEach(r=>{
       const p = DB.get('projects', r.projectId);
       h += '<tr><td>'+(r.kind==='risk'?UI.badge('风险','orange'):UI.badge('问题','red'))+'</td>'+
-        '<td><b>'+esc(r.title)+'</b></td><td class="muted small">'+esc(p.customerName)+'</td><td>'+esc(r.category)+'</td>'+
+        '<td><b>'+esc(r.title)+'</b></td><td class="muted small">'+esc(p.customerName)+'</td><td>'+Project.gradeTag(p)+'</td><td>'+esc(r.category)+'</td>'+
         '<td>'+UI.badge(r.prob)+'</td><td>'+UI.badge(r.impact)+'</td><td>'+esc(r.owner)+'</td><td class="muted small" style="max-width:200px">'+esc(r.measure)+'</td>'+
         '<td class="muted">'+r.due+'</td><td>'+UI.badge(r.status)+'</td>'+
         '<td>'+(r.status!=='已关闭'?'<button class="btn sm" data-close="'+r.id+'">关闭</button>':'')+'</td></tr>';
     });
-    if(!list.length) h += '<tr><td colspan="11"><div class="empty">暂无记录</div></td></tr>';
+    if(!list.length) h += '<tr><td colspan="12"><div class="empty">暂无记录</div></td></tr>';
     h += '</tbody></table></div></div>';
 
     h += '<div class="m-only"><div class="card-list">';
@@ -295,7 +330,7 @@
       h += '<div class="m-card" onclick="location.hash=\'#/pcs/project/'+p.id+'?tab=risk\'">'+
         '<div class="row spread"><b>'+esc(r.title)+'</b>'+(r.kind==='risk'?UI.badge('风险','orange'):UI.badge('问题','red'))+'</div>'+
         '<div class="mc-sub">'+esc(p.customerName)+' · '+esc(p.name)+'</div>'+
-        '<div class="mc-row">'+UI.badge(r.category,'outline')+UI.badge(r.status)+'<span class="small muted">负责人 '+esc(r.owner)+' · 截止 '+r.due+'</span></div>'+
+        '<div class="mc-row">'+Project.gradeTag(p)+UI.badge(r.category,'outline')+UI.badge(r.status)+'<span class="small muted">负责人 '+esc(r.owner)+' · 截止 '+r.due+'</span></div>'+
         (r.status!=='已关闭'?'<div class="mc-foot"><span class="small">应对:'+esc(r.measure)+'</span><button class="btn sm" data-close="'+r.id+'">关闭</button></div>':'')+
       '</div>';
     });
@@ -312,6 +347,19 @@
         },'确认关闭');
       };
     });
+    const rg = document.getElementById('f-rg');
+    if(rg) rg.onchange = ()=>{
+      let qs = '#/pcs/risks?f='+f;
+      if(rg.value) qs+='&grade='+rg.value;
+      if(q.cat) qs+='&cat='+encodeURIComponent(q.cat);
+      location.hash = qs;
+    };
+    const rgc = document.getElementById('f-rg-clear');
+    if(rgc) rgc.onclick = ()=>{
+      let qs = '#/pcs/risks?f='+f;
+      if(q.cat) qs+='&cat='+encodeURIComponent(q.cat);
+      location.hash = qs;
+    };
     document.getElementById('r-add').onclick = ()=>Project.riskForm(null, null);
   };
 
@@ -391,6 +439,41 @@
         '<div class="small mt8" style="background:var(--green-bg);color:var(--green);padding:7px 10px;border-radius:7px">经验:'+esc(l.lesson)+'</div></div>';
     });
     h += '</div><div class="small faint mt8">项目复盘中的典型问题可沉淀为经验,第一版仅做简单展示。</div></div>';
+    mount(h);
+  };
+
+  /* ---------- 项目分级规则(原型预留;具体规则待公司管理制度确认) ---------- */
+  PCS.grades = function(mount){
+    const projects = DB.all('projects');
+    const byGrade = g=>projects.filter(p=>p.grade===g);
+
+    let h = '<div class="page-head"><h1>项目分级规则</h1><div class="sub">系统设置 · 项目模板 · 分级配置入口 · 当前为演示配置,最终以公司项目分级管理制度为准</div></div>' + subnav('/pcs/grades');
+
+    h += '<div class="panel panel-pad"><div class="panel-title">分级目的 <span class="badge green">CONFIRMED</span></div>'+
+      '<div class="small mt8" style="line-height:1.8;color:var(--muted)">项目金额有大小、技术难易程度不一样,在管理制度里要对项目进行分级管理,<b style="color:var(--text)">合理调配公司资源</b>。<br>项目等级 → 决定管理强度 → 影响资源配置;高等级项目优先获得管理注意力。</div></div>';
+
+    h += '<div class="grid mt16" style="grid-template-columns:1fr 1fr">';
+    h += '<div class="panel panel-pad"><div class="panel-title">分级维度</div><div class="desc cols1 mt12" style="gap:8px">'+
+      '<div class="d" style="display:flex;justify-content:space-between"><div class="dv">✓ 项目金额</div><div class="dl" style="color:var(--green)">已明确</div></div>'+
+      '<div class="d" style="display:flex;justify-content:space-between"><div class="dv">✓ 技术难易程度</div><div class="dl" style="color:var(--green)">已明确</div></div>'+
+      '<div class="d" style="display:flex;justify-content:space-between"><div class="dv">其他维度(如战略重要性)</div><div class="dl" style="color:var(--orange)">待确认</div></div>'+
+      '</div><div class="small faint mt12">不预设金额阈值,不使用评分公式;具体判断方法待管理制度确认。</div></div>';
+
+    h += '<div class="panel panel-pad"><div class="panel-title">项目等级 <span class="demo-tag">演示分级 · 具体规则待管理制度确认</span></div>'+
+      '<div class="card-list mt12">'+
+      ['A','B','C'].map(g=>{
+        const list = byGrade(g);
+        return '<div class="m-card" style="cursor:default"><div class="row spread"><span class="row" style="gap:8px"><span class="grade-tag '+g+'">'+g+'级项目</span><b class="small">'+list.length+' 个</b></span><button class="btn sm" onclick="location.hash=\'#/pcs/projects?grade='+g+'\'">查看项目</button></div>'+
+        '<div class="mc-sub">'+(list.length? list.map(p=>esc(p.customerName)).join('、') : '暂无项目')+'</div></div>';
+      }).join('')+
+      '</div><div class="small faint mt8">A/B/C 是否最终采用、每级配置哪些资源与审批,均待确认。</div></div>';
+    h += '</div>';
+
+    h += '<div class="panel panel-pad mt16"><div class="panel-title">待确认事项 <span class="badge orange">WAIT FOR VALIDATION</span></div>'+
+      '<div class="small mt8" style="line-height:2;color:var(--muted)">'+
+      ['项目到底分几级;A/B/C 是否最终采用','具体金额阈值','技术难度判断方法','是否存在其他分级维度','不同等级对应什么管理资源','不同等级需要什么领导参与','不同等级审批权限','商务前置审批具体流程','合同评审具体流程','报价审批权限','设计冻结具体标准与负责人','冻结后变更机制','三类里程碑是否适用于所有项目','售后期具体时长与起算规则','售后期满需要什么确认','最终结项是否还需要审批','项目等级与风险升级之间的关系']
+        .map(x=>'· '+x).join('<br>')+
+      '</div><div class="small faint mt8">以上内容均未经业务确认,原型不预先写死任何规则。</div></div>';
     mount(h);
   };
 

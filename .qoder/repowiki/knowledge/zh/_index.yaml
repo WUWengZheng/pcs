@@ -3,17 +3,27 @@ schema_version: 1
 locale: zh-CN
 branch: main
 nodes_managed: true
-exported_at: "2026-08-30T08:00:15Z"
+exported_at: "2026-09-01T02:39:23Z"
 modules:
     "":
-        dir_name: PCS 项目管理系统高保真原型（前端单页应用）
-        title: PCS 项目管理系统高保真原型（前端单页应用）
+        dir_name: CRM→PCS 单页原型（原生 SPA）
+        title: CRM→PCS 单页原型（原生 SPA）
         scope:
             - .
             - css/
             - js/
             - .gitattributes
             - index.html
+        source_files: []
+        children:
+            - center
+        depends_on: []
+        related_to: []
+    center:
+        dir_name: 项目执行中心(单项目视角)
+        title: 项目执行中心(单项目视角)
+        scope:
+            - js/center.js
         source_files: []
         children: []
         depends_on: []

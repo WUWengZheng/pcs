@@ -1,6 +1,6 @@
 schema_version: 1
 module_path: ""
-title: PCS 项目管理系统高保真原型（前端单页应用）
+title: CRM→PCS 单页原型（原生 SPA）
 scope:
     - .
     - css/

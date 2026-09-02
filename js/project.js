@@ -8,6 +8,142 @@
   function riskBadge(level){ return level==='high'? UI.badge('高风险','red') : level==='mid'? UI.badge('中风险','orange') : level==='low'? UI.badge('低风险','gray') : UI.badge('无','gray'); }
   Project.riskBadge = riskBadge; Project.healthBadge = healthBadge;
 
+  /* ---------- 项目分级 / 管理里程碑 / 三阶段结项(本轮新增;规则以公司管理制度最终确认为准) ---------- */
+  const MS_BADGE = {'已完成':'green','进行中':'blue','待开始':'gray','存在问题':'red','不适用':'gray'};
+  const MS_STATE_CLS = {'已完成':'done','进行中':'active','存在问题':'issue','不适用':'na','待开始':'todo'};
+  const MS_TYPE_NAME = {business:'商务', contract:'合同', design:'设计', execution:'执行', acceptance:'验收', afterSales:'售后'};
+
+  function gradeTag(p){
+    if(!p.grade) return '';
+    return '<span class="grade-tag '+p.grade+'">'+p.grade+'级项目</span>';
+  }
+
+  /* 管理里程碑 Rail:管理层关键节点,与 CPM 执行任务分离 */
+  function msRail(p){
+    const ms = p.milestones || [];
+    let h = '<div class="ms-rail">';
+    ms.forEach(m=>{
+      h += '<div class="ms-item '+(MS_STATE_CLS[m.status]||'todo')+'" data-ms="'+m.key+'">'+
+        '<div class="ms-name">'+esc(m.name)+'</div>'+
+        '<div class="ms-st">'+(m.status==='已完成' && m.actualDate ? dShort(m.actualDate)+' 完成' : m.status)+'</div>'+
+        (m.sourceSystem==='CRM / 前置业务' ? '<span class="ms-src">来源:CRM / 前置业务</span>' : '')+
+        '</div>';
+    });
+    return h+'</div>';
+  }
+
+  /* 管理里程碑列表(计划页,点击查看详情) */
+  function msList(p){
+    const ms = p.milestones || [];
+    let h = '<div class="ms-list">';
+    ms.forEach(m=>{
+      const ic = m.status==='已完成'?'✓':m.status==='进行中'?'●':m.status==='存在问题'?'!':m.status==='不适用'?'—':'○';
+      h += '<div class="ms-row '+(MS_STATE_CLS[m.status]||'todo')+'" data-ms="'+m.key+'">'+
+        '<div class="ms-dot">'+ic+'</div>'+
+        '<div class="ms-row-main"><div class="ms-row-title">'+esc(m.name)+
+          '<span class="badge outline">'+(MS_TYPE_NAME[m.milestoneType]||'管理')+'</span>'+
+          (m.sourceSystem==='CRM / 前置业务'?'<span class="badge outline">来源:CRM / 前置业务</span>':'')+'</div>'+
+        '<div class="ms-row-meta">'+(m.owner?'负责人 '+esc(m.owner)+' · ':'')+'计划 '+(m.planDate||'待排期')+(m.actualDate?' · 实际 '+m.actualDate:'')+(m.version?' · 版本 '+esc(m.version):'')+'</div></div>'+
+        UI.badge(m.status, MS_BADGE[m.status])+'</div>';
+    });
+    return h+'</div>';
+  }
+
+  /* 三阶段结项:安装调试完成 → 验收合格 → 售后期满;仅售后期满 = 最终结项 */
+  function closureSteps(p){
+    const cl = p.closure || {};
+    const steps = [
+      {no:'①', name:'安装 / 调试进度完成', st:(cl.install||{}).status||'未开始', date:(cl.install||{}).date||''},
+      {no:'②', name:'验收合格', st:(cl.accept||{}).status||'未开始', date:(cl.accept||{}).date||''},
+      {no:'③', name:'售后期满', st:(cl.afterSales||{}).status||'未开始', date:(cl.afterSales||{}).date||''}
+    ];
+    let firstOpen = steps.findIndex(s=>s.st!=='已完成' && s.st!=='不适用');
+    if(firstOpen<0) firstOpen = 99;
+    let h = '<div class="cl-steps">';
+    steps.forEach((s,i)=>{
+      const cls = s.st==='已完成'?'done':s.st==='不适用'?'na':i===firstOpen?'cur':'';
+      h += (i?'<div class="cl-arrow">→</div>':'')+
+        '<div class="cl-step '+cls+'"><div class="cl-no">'+s.no+'</div><div class="cl-name">'+s.name+'</div>'+
+        '<div class="cl-st">'+(s.st==='已完成'?'✓ ':'')+s.st+(s.date?' · '+esc(s.date):'')+'</div></div>';
+    });
+    h += '</div>';
+    const finalTxt = DB.closureFinal(p) ? '已完成' : '未完成';
+    h += '<div class="row spread mt12" style="padding:9px 12px;border-radius:8px;background:'+(DB.closureFinal(p)?'var(--green-bg)':'var(--gray-bg)')+'">'+
+      '<span class="small" style="font-weight:600">最终结项</span>'+
+      '<span class="small" style="font-weight:700;color:'+(DB.closureFinal(p)?'var(--green)':'var(--muted)')+'">'+finalTxt+(DB.closureFinal(p)?'':' · 售后期满后才最终结项')+'</span></div>';
+    return h;
+  }
+
+  /* 执行/验收/售后·结项 三层状态(由 closure 派生,项目级不用笼统"已完成") */
+  function closureStatusRows(p){
+    return '<div class="desc cols1 mt8" style="gap:6px">'+
+      '<div class="d" style="display:flex;justify-content:space-between"><div class="dl">执行状态</div><div class="dv">'+UI.badge(DB.execStatus(p))+'</div></div>'+
+      '<div class="d" style="display:flex;justify-content:space-between"><div class="dl">验收状态</div><div class="dv">'+UI.badge(DB.acceptStatus(p))+'</div></div>'+
+      '<div class="d" style="display:flex;justify-content:space-between"><div class="dl">售后 / 结项状态</div><div class="dv">'+UI.badge(DB.afterSalesStatus(p))+'</div></div>'+
+      '<div class="d" style="display:flex;justify-content:space-between"><div class="dl">最终结项</div><div class="dv">'+UI.badge(DB.closureFinal(p)?'已结项':'未结项', DB.closureFinal(p)?'green':'gray')+'</div></div>'+
+    '</div>';
+  }
+
+  /* 资源配置:等级 → 管理强度 → 资源配置(具体规则待分级制度确认) */
+  function resPanel(p){
+    const r = p.resources || {};
+    let h = '<div class="panel-title">资源配置'+(p.grade?'<span class="row" style="gap:6px">'+gradeTag(p)+'<span class="grade-demo-tag">演示分级</span></span>':'')+'</div>';
+    h += '<div class="small faint mt8">分级依据:项目金额 + 技术难易程度'+(p.gradeBasis?'(金额:'+p.gradeBasis.amount+' · 技术难度:'+p.gradeBasis.difficulty+')':'')+'</div>';
+    h += '<div class="small faint mt8">下表为<b>示例资源配置</b>,仅用于原型演示;项目等级与负责人的对应关系不代表公司固定制度。</div>';
+    h += '<div class="desc cols1 mt8" style="gap:6px">'+
+      '<div class="d" style="display:flex;justify-content:space-between"><div class="dl">项目总监</div><div class="dv">'+esc(r.director||'待确认')+'</div></div>'+
+      '<div class="d" style="display:flex;justify-content:space-between"><div class="dl">项目经理</div><div class="dv">'+esc(r.pm||p.projectOwner)+'</div></div>'+
+      '<div class="d" style="display:flex;justify-content:space-between"><div class="dl">技术负责人</div><div class="dv">'+esc(r.tech||p.techOwner)+'</div></div>'+
+      '<div class="d" style="display:flex;justify-content:space-between"><div class="dl">商务负责人</div><div class="dv">'+esc(r.biz||p.salesOwner)+'</div></div>'+
+      '<div class="d" style="display:flex;justify-content:space-between"><div class="dl">生产协同</div><div class="dv">'+esc(r.prod||'待确认')+'</div></div>'+
+      '<div class="d" style="display:flex;justify-content:space-between"><div class="dl">质量负责人</div><div class="dv">'+esc(r.qa||'待确认')+'</div></div>'+
+    '</div>';
+    h += '<div class="small faint mt8">管理要求:按项目等级配置管理资源。具体资源配置规则待项目分级制度确认。</div>';
+    return h;
+  }
+
+  /* 里程碑详情弹窗 */
+  function msModal(p, key){
+    const m = (p.milestones||[]).find(x=>x.key===key);
+    if(!m) return;
+    const isBiz = m.milestoneType==='business' || m.milestoneType==='contract';
+    const canEdit = m.status!=='已完成' && m.status!=='不适用' && p.status==='executing';
+    UI.modal({
+      title:'管理里程碑:'+m.name, width:520,
+      body:'<div class="desc mt8">'+
+        '<div class="d"><div class="dl">状态</div><div class="dv">'+UI.badge(m.status, MS_BADGE[m.status])+'</div></div>'+
+        '<div class="d"><div class="dl">类型</div><div class="dv">'+UI.badge(MS_TYPE_NAME[m.milestoneType]||'管理','outline')+'</div></div>'+
+        '<div class="d"><div class="dl">数据来源</div><div class="dv">'+esc(m.sourceSystem)+'</div></div>'+
+        '<div class="d"><div class="dl">负责人</div><div class="dv">'+(esc(m.owner)||'待确认')+'</div></div>'+
+        '<div class="d"><div class="dl">计划日期</div><div class="dv">'+(m.planDate||'待排期')+'</div></div>'+
+        '<div class="d"><div class="dl">实际日期</div><div class="dv">'+(m.actualDate||'-')+'</div></div>'+
+        (m.version?'<div class="d"><div class="dl">版本</div><div class="dv">'+esc(m.version)+'</div></div>':'')+
+        '<div class="d full"><div class="dl">备注</div><div class="dv">'+(esc(m.note)||'-')+'</div></div>'+
+      '</div>'+
+      '<div class="small mt12" style="background:var(--line2);border-radius:8px;padding:9px 12px;color:var(--muted)">'+
+      (isBiz ? '该节点位于合同签订前,业务在 CRM 完成,此处仅展示状态。具体审批规则待确认。' :
+       m.milestoneType==='design' ? '设计冻结:设计方案达到冻结状态,后续采购/制造以冻结版本为依据。冻结标准、审批与变更机制待确认。' :
+       m.milestoneType==='afterSales' ? '售后期满后才进入最终结项。售后期时长、起算规则与期满确认方式待确认。' :
+       '管理里程碑与 CPM 执行任务分离,不强制参与关键路径计算。具体规则待确认。')+'</div>',
+      actions: canEdit ?
+        [{label:'取消'},{label:'标记已完成', primary:true, onClick:()=>{
+          m.status='已完成'; m.actualDate=TODAY();
+          if(p.closure){
+            if(m.key==='installDone'){ p.closure.install={status:'已完成',date:TODAY()}; }
+            if(m.key==='acceptance'){ p.closure.accept={status:'已完成',date:TODAY()}; }
+            if(m.key==='afterSalesEnd'){ p.closure.afterSales={status:'已完成',date:TODAY()}; p.closure.final=true; }
+          }
+          DB.save();
+          UI.toast(m.key==='afterSalesEnd' ? '售后期满,项目已最终结项' : '里程碑「'+m.name+'」已完成','success');
+          App.refresh();
+        }}] : [{label:'关闭'}]
+    });
+  }
+
+  Project.gradeTag = gradeTag; Project.msRail = msRail; Project.msList = msList;
+  Project.closureSteps = closureSteps; Project.closureStatusRows = closureStatusRows;
+  Project.resPanel = resPanel; Project.msModal = msModal;
+
   /* ---------- 详情入口 ---------- */
   Project.detail = function(mount, id, q){
     const p = DB.get('projects', id);
@@ -16,7 +152,7 @@
 
     let h = projHead(p, tab);
     h += '<div class="tabs" id="p-tabs" style="background:#fff;border:1px solid var(--line);border-radius:10px 10px 0 0;margin-top:14px;padding:0 8px">';
-    [['overview','项目概览'],['plan','执行计划'],['cost','成本'],['quality','质量'],['risk','风险问题'],['erp','ERP执行'],['files','项目文件'],['review','项目复盘']].forEach(t=>{
+    [['overview','项目概览'],['plan','执行计划'],['schedule','详细排程'],['cost','成本'],['quality','质量'],['risk','风险问题'],['erp','ERP执行'],['files','项目文件'],['review','项目复盘']].forEach(t=>{
       h += '<button class="'+(tab===t[0]?'active':'')+'" data-tab="'+t[0]+'">'+t[1]+'</button>';
     });
     h += '</div>';
@@ -39,9 +175,13 @@
     let h = '<a href="#/pcs/projects" class="small">← 返回项目列表</a>';
     h += '<div class="proj-head mt8"><div class="ph-top"><div class="grow">'+
       '<h1>'+esc(p.customerName)+' · '+esc(p.name)+'</h1>'+
-      '<div class="ph-tags">'+UI.badge(p.typeName)+UI.badge('当前阶段:'+DB.stageName(p))+
-      (p.demo?'<span class="demo-tag">原型演示数据</span>':'')+
-      (p.status==='completed'?UI.badge('已完成'):'')+'</div></div>'+
+      '<div class="ph-tags">'+gradeTag(p)+
+      (p.grade?'<span class="grade-demo-tag">演示分级 · 具体规则待管理制度确认</span>':'')+
+      UI.badge(p.typeName)+UI.badge('当前阶段:'+DB.stageName(p))+
+      UI.badge(DB.lifecycle(p))+
+      (p.demo?'<span class="demo-tag">原型演示数据</span>':'')+'</div>'+
+      (p.grade?'<div class="small" style="color:#93a3bf;margin-top:6px">分级依据:项目金额 + 技术难度 · 管理要求:按项目等级配置管理资源</div>':'')+
+      '</div>'+
       '<div class="ph-actions">';
     if(isMobile){
       h += '<button class="btn primary" id="ph-update">更新进度</button><button class="btn" id="ph-more">更多</button>';
@@ -99,6 +239,7 @@
   function tabBody(p, tab){
     switch(tab){
       case 'plan': return tabPlan(p);
+      case 'schedule': return tabSchedule(p);
       case 'cost': return tabCost(p);
       case 'quality': return tabQuality(p);
       case 'risk': return tabRisk(p);
@@ -113,25 +254,52 @@
   function tabOverview(p){
     const pg = DB.progress(p);
     const delayed = p.estDelivery > p.planDelivery;
+    const delayDays = delayed ? daysBetween(p.planDelivery, p.estDelivery) : 0;
+    /* 三维健康度均由现有 Demo 数据派生,不发明新业务规则 */
+    const progState = delayDays>0 ? ['有风险','red'] : p.health==='risk' ? ['有风险','red'] : p.health==='watch' ? ['关注','orange'] : ['正常','green'];
+    const progSub = delayDays>0 ? '预计延期 '+delayDays+' 天' : (p.healthReason||'按计划推进');
+    const cost = DB.projectCost(p.id);
+    let costState=['正常','green'], costSub='预算范围内';
+    if(cost){ const dev=cost.estFinalCost-cost.targetCost; if(dev>0){ costState=(dev/cost.targetCost>0.08)?['风险','red']:['关注','orange']; costSub='预计超目标 '+fmtMoney(dev); } else { costSub='预计节约 '+fmtMoney(-dev); } }
+    else { costState=['-','gray']; costSub='暂无成本数据'; }
+    const openQ = DB.projectQIssues(p.id).filter(x=>x.status!=='已解决').length;
+    const failChecks = DB.projectChecks(p.id).filter(x=>x.result==='fail').length;
+    let qState=['正常','green'], qSub='无待处理问题';
+    if(openQ||failChecks){ qState=['待关注','orange']; qSub=(openQ?openQ+' 项整改':'')+(openQ&&failChecks?' · ':'')+(failChecks?failChecks+' 项检查未通过':''); }
+    const topRisk = DB.projectRisks(p.id).filter(r=>r.status!=='已关闭')
+      .sort((a,b)=>{ const w=r=>(r.prob==='高'||r.impact==='高')?2:(r.prob==='中'||r.impact==='中')?1:0; return w(b)-w(a); })[0];
     let h = '';
-    /* 第一部分:项目总体状态 */
-    h += '<div class="stat-cards">'+
-      '<div class="stat-card"><div class="sl">总体进度</div><div class="sv" style="color:var(--blue)">'+pg+'%</div><div class="sf muted">当前阶段:'+esc(DB.stageName(p))+'</div></div>'+
-      '<div class="stat-card"><div class="sl">当前阶段</div><div class="sv" style="font-size:15px">'+esc(DB.stageName(p))+'</div><div class="sf muted">模板:'+esc(p.typeName)+'</div></div>'+
-      '<div class="stat-card"><div class="sl">计划交付</div><div class="sv" style="font-size:15px">'+p.planDelivery+'</div><div class="sf muted">合同交期</div></div>'+
-      '<div class="stat-card"><div class="sl">预计交付</div><div class="sv" style="font-size:15px;color:'+(delayed?'var(--red)':'var(--green)')+'">'+p.estDelivery+'</div><div class="sf" style="color:'+(delayed?'var(--red)':'var(--muted)')+'">'+(delayed?'预计延期 '+daysBetween(p.planDelivery,p.estDelivery)+' 天':'按合同交期')+'</div></div>'+
-      '<div class="stat-card"><div class="sl">项目健康度</div><div class="sv" style="font-size:15px">'+healthBadge(p.health)+'</div><div class="sf" style="color:var(--orange)">'+esc(p.healthReason||'各项指标正常')+'</div></div>'+
+    /* 第一部分:项目健康度(进度/成本/质量) + 交付判断 + 首要风险 */
+    h += '<div class="panel-title" style="margin-bottom:2px">项目健康度<span class="small faint" style="font-weight:400;margin-left:8px">来自当前演示数据派生'+UI.info('健康度为原型展示逻辑,非公司正式评分规则;进度/成本/质量阀值待业务确认。')+'</span></div>';
+    h += '<div class="stat-cards mt8">'+
+      '<div class="stat-card"><div class="sl">进度</div><div class="sv" style="font-size:15px">'+UI.badge(progState[0],progState[1])+'</div><div class="sf" style="color:'+(progState[1]==='green'?'var(--muted)':'var(--'+progState[1]+')')+'">'+esc(progSub)+'</div></div>'+
+      '<div class="stat-card"><div class="sl">成本</div><div class="sv" style="font-size:15px">'+UI.badge(costState[0],costState[1])+'</div><div class="sf" style="color:'+(costState[1]==='green'?'var(--muted)':'var(--'+costState[1]+')')+'">'+esc(costSub)+'</div></div>'+
+      '<div class="stat-card"><div class="sl">质量</div><div class="sv" style="font-size:15px">'+UI.badge(qState[0],qState[1])+'</div><div class="sf" style="color:'+(qState[1]==='green'?'var(--muted)':'var(--'+qState[1]+')')+'">'+esc(qSub)+'</div></div>'+
+      '<div class="stat-card"><div class="sl">交付判断</div><div class="sv" style="font-size:14px">'+dShort(p.planDelivery)+' → '+dShort(p.estDelivery)+'</div><div class="sf" style="color:'+(delayed?'var(--red)':'var(--green)')+';font-weight:600">'+(delayed?'+'+delayDays+'天 延期':'按计划')+'</div></div>'+
+      '<div class="stat-card"><div class="sl">首要风险</div><div class="sv" style="font-size:13px;line-height:1.4">'+(topRisk?esc(topRisk.title.length>14?topRisk.title.slice(0,14)+'…':topRisk.title):'无开放风险')+'</div><div class="sf muted">'+(topRisk?esc(topRisk.category)+' · '+esc(topRisk.owner):'各项正常')+'</div></div>'+
     '</div>';
 
-    /* 时间轴 + 右侧栏 */
+    /* 关键管理里程碑 + 结项进度(左列) */
     h += '<div class="grid mt16" style="grid-template-columns:1.5fr 1fr">';
-    h += '<div><div class="panel panel-pad" style="border:1px solid var(--line);box-shadow:none"><div class="panel-title">项目执行时间轴<span class="more" onclick="location.hash=\'#/pcs/project/'+p.id+'?tab=plan\'">执行计划 →</span></div><div class="timeline mt12">';
+    h += '<div>';
+    h += '<div class="panel panel-pad" style="border:1px solid var(--line);box-shadow:none"><div class="panel-title">当前关键管理里程碑 <button class="btn sm" id="ov-plan">执行计划 →</button></div>'+
+      '<div class="small faint mt8">管理层关键节点,与 CPM 执行任务分离;前置节点(商务前置审批/合同评审·报价)来源:CRM / 前置业务。</div>'+
+      '<div class="mt12">'+msRail(p)+'</div></div>';
+    
+    h += '<div class="panel panel-pad mt16" style="border:1px solid var(--line);box-shadow:none"><div class="panel-title">结项进度'+(DB.closureFinal(p)?UI.badge('已结项','green'):'')+'</div>'+
+      '<div class="small faint mt8">结项分三个阶段;安装/调试完成、验收合格均不等于最终结项,售后期满才最终结项。</div>'+
+      '<div class="mt12">'+closureSteps(p)+'</div>'+closureStatusRows(p)+'</div>';
+    
+    h += '<div class="panel panel-pad mt16" style="border:1px solid var(--line);box-shadow:none"><div class="panel-title">项目执行时间轴 <button class="btn sm" id="ov-plan2">执行计划 →</button></div><div class="timeline mt12">';
     p.nodes.forEach(n=>{ h += nodeRow(p, n, true); });
     h += '</div></div></div>';
-
+    
     h += '<div>';
+    /* 资源配置 */
+    h += '<div class="panel panel-pad" style="border:1px solid var(--line);box-shadow:none">'+resPanel(p)+'</div>';
+    
     /* 下一步行动 */
-    h += '<div class="panel panel-pad" style="border:1px solid var(--line);box-shadow:none"><div class="panel-title">下一步行动 <button class="btn sm" id="task-add">+ 任务</button></div><div class="item-list mt8">';
+    h += '<div class="panel panel-pad mt16" style="border:1px solid var(--line);box-shadow:none"><div class="panel-title">下一步行动 <button class="btn sm" id="task-add">+ 任务</button></div><div class="item-list mt8">';
     const tasks = DB.projectTasks(p.id).filter(t=>t.status==='open');
     if(!tasks.length) h += '<div class="empty" style="padding:20px">暂无待办关键任务</div>';
     tasks.forEach(t=>{
@@ -154,7 +322,7 @@
     const pendChecks = DB.projectChecks(p.id).filter(c=>c.result==='pending');
     const openIssues = DB.projectQIssues(p.id).filter(x=>x.status!=='已解决');
     h += '<div class="panel panel-pad mt16" style="border:1px solid var(--line);box-shadow:none"><div class="panel-title">质量状态<span class="more" onclick="location.hash=\'#/pcs/project/'+p.id+'?tab=quality\'">质量 →</span></div><div class="mt8">'+
-      '<div class="row spread" style="padding:6px 0"><span class="small">待执行质量门禁</span>'+(pendChecks.length? UI.badge(pendChecks.map(c=>c.node).join('、'),'orange') : UI.badge('无','green'))+'</div>'+
+      '<div class="row spread" style="padding:6px 0"><span class="small">待执行质量控制节点</span>'+(pendChecks.length? UI.badge(pendChecks.map(c=>c.node).join('、'),'orange') : UI.badge('无','green'))+'</div>'+
       '<div class="row spread" style="padding:6px 0"><span class="small">未解决质量问题</span>'+(openIssues.length? UI.badge(openIssues.length+' 项','red') : UI.badge('无','green'))+'</div>'+
     '</div></div>';
     h += '</div></div>';
@@ -170,7 +338,7 @@
     h += '<div class="tl-ic">'+(n.status==='done'?'✓':n.status==='skipped'?'—':'')+'</div>';
     h += '<div class="tl-body"><div class="tl-head"><span class="tl-name">'+esc(n.name)+'</span>'+
       UI.badge(NODE_STATUS[n.status]||n.status)+
-      (n.gate?'<span class="tl-gate">强制质量节点</span>':'')+
+      (n.gate?'<span class="tl-gate">关键质量控制节点</span>'+UI.info('该节点为当前重点质量控制候选节点,具体适用项目、强制规则及例外机制待业务确认。'):'')+
       (depNames?'<span class="small faint">前置:'+esc(depNames)+'</span>':'')+'</div>';
     h += '<div class="tl-meta">'+
       '<span>计划 <b>'+(n.planStart||'-')+' ~ '+(n.planEnd||'-')+'</b></span>'+
@@ -182,8 +350,7 @@
     if(canOperate && !compact && n.status!=='done' && n.status!=='skipped'){
       h += '<div class="tl-actions">';
       h += '<button class="btn sm primary" data-act="done" data-k="'+n.key+'">完成节点</button>';
-      if(!n.gate) h += '<button class="btn sm" data-act="skip" data-k="'+n.key+'">跳过节点</button>';
-      else h += '<button class="btn sm" disabled title="强制质量节点不可跳过">不可跳过</button>';
+      h += '<button class="btn sm" data-act="skip" data-k="'+n.key+'">跳过节点</button>';
       h += '<button class="btn sm" data-act="plan" data-k="'+n.key+'">修改计划</button>';
       h += '<button class="btn sm" data-act="owner" data-k="'+n.key+'">调整负责人</button>';
       h += '<button class="btn sm" data-act="note" data-k="'+n.key+'">新增备注</button>';
@@ -203,10 +370,14 @@
         '<b style="color:var(--red)">预计延期 '+daysBetween(p.planDelivery,p.estDelivery)+' 天</b>'+
         '<span class="small" style="color:#8c3a3a;margin-left:10px">原因:'+esc(p.healthReason||'关键设备采购延期')+'</span></div>';
     }
-    h += '<div class="panel-title">关键阶段甘特(计划 vs 实际)</div>';
+    h += '<div class="panel-title">管理里程碑(关键管理节点)<span class="demo-tag">不参与 CPM 关键路径计算</span></div>';
+    h += '<div class="small faint mt8">商务前置审批、合同评审/报价位于合同签订前,业务在 CRM 完成,此处仅展示状态(来源:CRM / 前置业务);售后期满后才最终结项。点击节点查看详情。</div>';
+    h += '<div class="mt12">'+msList(p)+'</div>';
+    h += '<div class="panel-title mt20" style="margin-top:22px">关键阶段甘特(计划 vs 实际)</div>';
     h += '<div class="mt8">'+PCS.miniGantt(p)+'</div>';
     h += '<div class="panel-title mt20" style="margin-top:22px">节点明细(可执行操作)</div>';
-    h += '<div class="small faint mt8">普通节点支持完成/跳过/调整;强制质量节点不可跳过;前置节点未完成时,当前节点不可完成。</div>';
+    h += '<div class="small faint mt8">节点支持完成/跳过/调整;完成前会校验前置依赖;过程检、出厂检为关键质量控制节点,完成时登记检查结果'+UI.info('关键质量控制节点的适用范围、是否强制、未通过能否发货及例外审批机制均待业务确认;当前原型仅做提示与状态表达,不做硬性阻断。')+'</div>';
+    h += '<div class="row spread wrap mt8"><span class="small faint">需要查看 Baseline / Forecast / 关键路径 / Total Float / 依赖关系 / What-if?</span><button class="btn sm" id="plan-to-sched">进入详细排程(CPM 专业分析)→</button></div>';
     h += '<div class="timeline mt12">';
     p.nodes.forEach(n=>{ h += nodeRow(p, n, false); });
     h += '</div>';
@@ -214,6 +385,17 @@
   }
 
   function bindTabActions(p, tab){
+    /* 管理里程碑点击(概览 Rail / 计划页列表) */
+    document.querySelectorAll('[data-ms]').forEach(el=>{
+      el.onclick = ()=>msModal(p, el.getAttribute('data-ms'));
+    });
+    ['ov-plan','ov-plan2'].forEach(id=>{
+      const b = document.getElementById(id);
+      if(b) b.onclick = ()=>{ location.hash = '#/pcs/project/'+p.id+'?tab=plan'; };
+    });
+    const pts = document.getElementById('plan-to-sched');
+    if(pts) pts.onclick = ()=>{ location.hash = '#/pcs/project/'+p.id+'?tab=schedule'; };
+
     /* 任务 */
     const ta = document.getElementById('task-add');
     if(ta) ta.onclick = ()=>taskForm(p.id);
@@ -260,52 +442,87 @@
     });
 
     Project2.bind(p, tab);
+    if(tab==='schedule') bindSchedule(p);
   }
 
   /* ---------- 节点操作实现 ---------- */
   function refreshDetail(p, tab){ location.hash = '#/pcs/project/'+p.id+'?tab='+(tab||'overview'); App.refresh(); }
 
-  function completeNode(p, n){
-    /* 前置校验 */
-    const unmet = (n.deps||[]).filter(k=>{ const d=DB.nodeOf(p,k); return d && d.status!=='done' && d.status!=='skipped'; });
+  /* ---------- 统一完成节点业务动作(执行中心/项目计划/项目详情共用同一校验) ---------- */
+  /* opt.after: 完成后的刷新回调,默认 App.refresh;opt.silent: 不弹 toast */
+  function latestCheck(p, nodeName){
+    const list = DB.projectChecks(p.id).filter(c=>c.node===nodeName);
+    return list.length ? list[list.length-1] : null;
+  }
+
+  /* 实际落库的完成动作(验收/关闭节点 → 验收合格→售后阶段,绝不产生最终结项) */
+  function applyComplete(p, n, opt){
+    n.status='done';
+    if(!n.actualStart) n.actualStart = TODAY();
+    n.actualEnd = TODAY();
+    const idx = p.nodes.indexOf(n);
+    const next = p.nodes.slice(idx+1).find(x=>x.status==='pending');
+    if(next && !p.nodes.some(x=>x.status==='active')) next.status='active';
+    /* 验收合格 → 进入售后阶段;验收 ≠ 最终结项,售后期满才最终结项 */
+    let accepted = false;
+    if(n.key==='ys' || n.key==='gb'){
+      accepted = true;
+      p.status='completed'; p.estDelivery = TODAY();
+      if(p.closure){
+        if(p.closure.install && p.closure.install.status!=='已完成'){ p.closure.install.status='已完成'; p.closure.install.date=TODAY(); }
+        if(p.closure.accept && p.closure.accept.status!=='已完成'){ p.closure.accept.status='已完成'; p.closure.accept.date=TODAY(); }
+        /* 验收合格仅进入售后阶段,不置 final;售后期满才最终结项 */
+        if(p.closure.afterSales && p.closure.afterSales.status==='待开始'){ p.closure.afterSales.status='进行中'; p.closure.afterSales.date='进入售后期(演示售后周期)'; }
+      }
+      (p.milestones||[]).forEach(m=>{
+        if((m.key==='installDone'||m.key==='acceptance') && m.status!=='已完成' && m.status!=='不适用'){ m.status='已完成'; m.actualDate=TODAY(); }
+      });
+    }
+    DB.save();
+    if(!opt.silent) UI.toast(accepted ? '「'+n.name+'」已完成:验收合格 → 进入售后阶段。验收合格 ≠ 最终结项,售后期满后才最终结项' : '节点「'+n.name+'」已完成,进度已更新','success');
+    (opt.after || App.refresh)();
+  }
+
+  function completeNode(p, n, opt){
+    opt = opt || {};
+    if(!n){ UI.toast('节点不存在','error'); return; }
+    if(n.status==='done'){ UI.toast('「'+n.name+'」已完成','info'); return; }
+    if(n.status==='skipped'){ UI.toast('「'+n.name+'」已跳过,如需恢复请先取消跳过','warn'); return; }
+    /* 前置依赖校验:普通依赖未满足 → 硬提示(进度依赖为已确认逻辑) */
+    const unmet = (n.deps||[]).map(k=>DB.nodeOf(p,k)).filter(d=>d && d.status!=='done' && d.status!=='skipped');
     if(unmet.length){
-      const names = unmet.map(k=>DB.nodeOf(p,k).name).join('、');
+      /* 区分:未满足前置中,"关键质量控制节点且最近检查不通过" → WAIT 规则,只软提示不硬阻断 */
+      const failedGates = unmet.filter(d=>{ const c=latestCheck(p,d.name); return d.gate && c && c.result==='fail'; });
+      const names = unmet.map(d=>d.name).join('、');
+      if(failedGates.length && failedGates.length===unmet.length){
+        UI.confirm('质量控制节点未通过',
+          '前置的「'+failedGates.map(g=>g.name).join('、')+'」登记为不通过,尚未整改复检。质量门禁是否强制阻断后续环节待业务确认,当前原型不做硬性阻断,可选择继续或返回整改。',
+          ()=>applyComplete(p, n, opt), '仍要继续');
+        return;
+      }
       UI.toast('前置节点未完成:'+names+',不能完成当前节点','error');
       return;
     }
-    /* 质量门禁:完成 = 登记检查 */
-    if(n.gate){
-      checkForm(p, n);
-      return;
-    }
-    UI.confirm('完成节点','确认完成「'+n.name+'」?',()=>{
-      n.status='done';
-      if(!n.actualStart) n.actualStart = TODAY();
-      n.actualEnd = TODAY();
-      /* 自动激活下一节点 */
-      const idx = p.nodes.indexOf(n);
-      const next = p.nodes.slice(idx+1).find(x=>x.status==='pending');
-      if(next && !p.nodes.some(x=>x.status==='active')) next.status='active';
-      /* 完成验收 → 项目完成 */
-      if(n.key==='ys' || n.key==='gb'){ p.status='completed'; p.estDelivery = TODAY(); }
-      DB.save();
-      UI.toast('节点「'+n.name+'」已完成,进度已更新','success');
-      refreshDetail(p,'plan');
-    });
+    /* 关键质量控制节点:完成 = 登记检查结果(是否强制阻断为 WAIT,不在此硬编码) */
+    if(n.gate){ checkForm(p, n, opt); return; }
+    UI.confirm('完成节点','确认完成「'+n.name+'」?',()=>applyComplete(p, n, opt));
   }
 
-  function skipNode(p, n){
-    if(n.gate){ UI.toast('「'+n.name+'」为强制质量节点,不可跳过','error'); return; }
+  function skipNode(p, n, opt){
+    opt = opt || {};
+    if(!n){ UI.toast('节点不存在','error'); return; }
+    if(n.status==='done' || n.status==='skipped'){ UI.toast('「'+n.name+'」当前状态不可跳过','warn'); return; }
+    const gateTip = n.gate ? '<div class="small mt8" style="background:var(--orange-bg);border-radius:8px;padding:8px 11px;color:#8a5a12">「'+esc(n.name)+'」为关键质量控制节点。是否允许跳过、由谁审批例外待业务确认;当前原型允许登记跳过原因后跳过。</div>' : '';
     UI.modal({
       title:'跳过节点:'+n.name, width:460,
-      body:'<div class="f-field"><label><span class="req">*</span> 跳过原因</label><textarea id="skip-reason" placeholder="例如:本项目为成熟标准方案,无需单独进行现场小试"></textarea></div>',
+      body:gateTip+'<div class="f-field" style="margin-top:10px"><label><span class="req">*</span> 跳过原因</label><textarea id="skip-reason" placeholder="例如:本项目为成熟标准方案,无需单独进行现场小试"></textarea></div>',
       actions:[{label:'取消'},{label:'确认跳过', primary:true, onClick:()=>{
         const r = document.getElementById('skip-reason').value.trim();
         if(!r){ UI.toast('跳过节点必须填写原因','warn'); return false; }
         n.status='skipped'; n.skipReason=r;
         DB.save();
         UI.toast('节点已跳过','success');
-        refreshDetail(p,'plan');
+        (opt.after || App.refresh)();
       }}]
     });
   }
@@ -345,10 +562,11 @@
     });
   }
 
-  /* ---------- 质量检查登记(质量门禁) ---------- */
-  function checkForm(p, gateNode){
+  /* ---------- 质量检查登记(关键质量控制节点) ---------- */
+  function checkForm(p, gateNode, opt){
+    opt = opt || {};
     UI.modal({
-      title:'登记质量检查'+(gateNode?' · '+gateNode.name+'(质量门禁)':''), width:560,
+      title:'登记质量检查'+(gateNode?' · '+gateNode.name:''), width:560,
       body:'<div class="form-grid">'+
         '<div class="f-field"><label>检查节点</label><input id="qf-node" value="'+(gateNode?esc(gateNode.name):'')+'" '+(gateNode?'readonly':'')+' placeholder="如:过程检 / 出厂检 / 现场质量"></div>'+
         '<div class="f-field"><label>检查负责人</label><input id="qf-owner" value="质检李工"></div>'+
@@ -395,9 +613,9 @@
             p.qualityStatus = nodeName+'已通过';
           }
           DB.save();
-          UI.toast('检查通过,质量门禁已放行','success');
+          UI.toast('检查通过,已登记结果','success');
         }
-        App.refresh();
+        (opt.after || App.refresh)();
       }}],
       onOpen:(body)=>{
         window.__qfResult = 'pass';
@@ -466,11 +684,11 @@
   function tabQuality(p){
     const checks = DB.projectChecks(p.id).slice().reverse();
     const issues = DB.projectQIssues(p.id).slice().reverse();
-    let h = '<div class="row spread wrap"><div><div class="panel-title">质量检查记录</div><div class="small faint mt8">过程质量 / 出厂质量 / 现场质量;过程检、出厂检为强制质量门禁,未通过不能进入发货。</div></div>'+
+    let h = '<div class="row spread wrap"><div><div class="panel-title">质量检查记录</div><div class="small faint mt8">过程质量 / 出厂质量 / 现场质量;过程检、出厂检为关键质量控制节点'+UI.info('关键质量控制节点的适用项目、是否强制、未通过能否进入发货及例外审批机制待业务确认;质量问题仍按 问题→整改→复检→关闭 闭环管理。')+'</div></div>'+
       '<button class="btn sm primary" id="qc-add">+ 登记检查</button></div>';
     h += '<div class="tbl-wrap mt12 d-only"><table class="tbl"><thead><tr><th>检查节点</th><th>时间</th><th>负责人</th><th>检查项目</th><th>问题数</th><th>结论</th><th>结果</th></tr></thead><tbody>';
     checks.forEach(c=>{
-      h += '<tr style="cursor:default"><td><b>'+esc(c.node)+'</b>'+(c.node.indexOf('过程检')>=0||c.node.indexOf('出厂检')>=0?' <span class="tl-gate">门禁</span>':'')+'</td><td class="muted">'+(c.time||'待执行')+'</td><td>'+esc(c.owner)+'</td><td class="muted small">'+esc(c.items)+'</td><td>'+(c.issueCount||0)+'</td><td class="muted small">'+esc(c.conclusion||'-')+'</td><td>'+UI.badge(c.result==='pending'?'待检查':c.result==='pass'?'通过':c.result==='fail'?'不通过':'有条件通过')+'</td></tr>';
+      h += '<tr style="cursor:default"><td><b>'+esc(c.node)+'</b>'+(c.node.indexOf('过程检')>=0||c.node.indexOf('出厂检')>=0?' <span class="tl-gate">关键质量控制节点</span>':'')+'</td><td class="muted">'+(c.time||'待执行')+'</td><td>'+esc(c.owner)+'</td><td class="muted small">'+esc(c.items)+'</td><td>'+(c.issueCount||0)+'</td><td class="muted small">'+esc(c.conclusion||'-')+'</td><td>'+UI.badge(c.result==='pending'?'待检查':c.result==='pass'?'通过':c.result==='fail'?'不通过':'有条件通过')+'</td></tr>';
     });
     if(!checks.length) h += '<tr><td colspan="7"><div class="empty">暂无检查记录</div></td></tr>';
     h += '</tbody></table></div><div class="m-only card-list mt12">';
@@ -622,7 +840,175 @@
     });
   }
 
+  /* ================= 详细排程:CPM 专业分析(纯函数从现有节点派生,只读,不新增持久化数据结构) ================= */
+  /* Baseline = 节点 planStart/planEnd;Forecast = 由实际进度与依赖前推;deps = FS 前置;管理里程碑不参与 CPM */
+  function addDays(ds, n){ if(!ds) return ''; const d=new Date(ds+'T00:00:00'); d.setDate(d.getDate()+n); return d.toISOString().slice(0,10); }
+  function nodeDur(n){ if(n.planStart&&n.planEnd){ const d=daysBetween(n.planStart,n.planEnd); return d>0?d:1; } return Math.max(1,Math.round((n.w||5)/2)); }
+
+  function computeCPM(p, override){
+    override = override || {};
+    const nodes = p.nodes.filter(n=>n.status!=='skipped');
+    if(!nodes.length) return null;
+    const idx={}; nodes.forEach((n,i)=>idx[n.key]=i);
+    const N=nodes.length;
+    const dur=nodes.map((n,i)=> override[i]!=null ? Math.max(0,override[i]) : nodeDur(n));
+    const preds=nodes.map(n=>(n.deps||[]).filter(k=>idx[k]!=null).map(k=>idx[k]));
+    const succs=[]; for(let i=0;i<N;i++) succs.push([]);
+    preds.forEach((ps,i)=>ps.forEach(j=>succs[j].push(i)));
+    /* Baseline 锚点:最早计划开始 */
+    let projStart=nodes.map(n=>n.planStart).filter(Boolean).sort()[0] || TODAY();
+    /* 前向(Baseline):以偏移天数计算 ES/EF */
+    const ES=new Array(N).fill(0), EF=new Array(N).fill(0), done=new Array(N).fill(false);
+    function fwd(i){ if(done[i]) return EF[i]; done[i]=true; let es=0; preds[i].forEach(j=>{ es=Math.max(es,fwd(j)); }); ES[i]=es; EF[i]=es+dur[i]; return EF[i]; }
+    for(let i=0;i<N;i++) fwd(i);
+    let projFinish=0; EF.forEach(x=>projFinish=Math.max(projFinish,x));
+    /* 后向:LS/LF/TF */
+    const LF=new Array(N).fill(projFinish), LS=new Array(N).fill(projFinish), rdone=new Array(N).fill(false);
+    function bwd(i){ if(rdone[i]) return LS[i]; rdone[i]=true; let lf=projFinish; const s=succs[i]; if(s.length){ lf=Math.min.apply(null,s.map(j=>bwd(j))); } LF[i]=lf; LS[i]=lf-dur[i]; return LS[i]; }
+    for(let i=0;i<N;i++) bwd(i);
+    const TF=ES.map((x,i)=>LS[i]-x);
+    const critical=TF.map(t=>t<=0);
+    /* Forecast 前向:done 用实际日期,active/pending 按 Baseline 工期从最早可开始日推导 */
+    const fES=new Array(N).fill(0), fEF=new Array(N).fill(0), fdone=new Array(N).fill(false);
+    function ffwd(i){ if(fdone[i]) return fEF[i]; fdone[i]=true; const n=nodes[i]; let es=0; preds[i].forEach(j=>{ es=Math.max(es,ffwd(j)); });
+      if(n.status==='done'&&n.actualStart&&n.actualEnd){ fES[i]=Math.max(es,daysBetween(projStart,n.actualStart)); fEF[i]=Math.max(fES[i],daysBetween(projStart,n.actualEnd)); }
+      else { if(n.status==='active'&&n.actualStart) es=Math.max(es,daysBetween(projStart,n.actualStart)); fES[i]=es; fEF[i]=es+dur[i]; }
+      return fEF[i]; }
+    for(let i=0;i<N;i++) ffwd(i);
+    let forecastFinish=0; fEF.forEach(x=>forecastFinish=Math.max(forecastFinish,x));
+    const rows=nodes.map((n,i)=>({
+      key:n.key, name:n.name, owner:n.owner||'-', status:n.status, gate:!!n.gate, dur:dur[i],
+      deps:preds[i].map(j=>nodes[j].name),
+      planStart:n.planStart, planEnd:n.planEnd,
+      bES:addDays(projStart,ES[i]), bEF:addDays(projStart,EF[i]), bLS:addDays(projStart,LS[i]), bLF:addDays(projStart,LF[i]), TF:TF[i], critical:critical[i],
+      fES:addDays(projStart,fES[i]), fEF:addDays(projStart,fEF[i]),
+      dev: (n.planEnd? daysBetween(n.planEnd, addDays(projStart,fEF[i])) : fEF[i]-EF[i])
+    }));
+    /* 根因:关键路径上最早出现预测偏差的任务 */
+    let root=null;
+    rows.forEach(r=>{ if(r.critical && r.dev>0 && (!root || daysBetween(r.bES,root.bES)>0)) root=r; });
+    if(!root){ const slip=rows.filter(r=>r.dev>0).sort((a,b)=>a.dev-b.dev)[0]; root=slip||null; }
+    /* 影响链:根因的下游关键任务 */
+    let impact=[];
+    if(root){ const ri=rows.findIndex(r=>r.key===root.key); const seen={}; const stack=[ri];
+      while(stack.length){ const i=stack.pop(); succs[i].forEach(j=>{ if(!seen[j]){ seen[j]=1; if(rows[j].critical) impact.push(rows[j].name); stack.push(j); } }); } }
+    return { nodes, rows, projStart, projFinish, forecastFinish, baselineFinishDate:addDays(projStart,projFinish), forecastFinishDate:addDays(projStart,forecastFinish),
+      projectDev: forecastFinish-projFinish, criticalCount: critical.filter(Boolean).length, root, impact,
+      criticalPath: rows.filter(r=>r.critical).map(r=>r.name) };
+  }
+
+  function schedSummary(cpm){
+    const dev=cpm.projectDev;
+    return '<div class="stat-cards mt8">'+
+      '<div class="stat-card"><div class="sl">Baseline 完成</div><div class="sv" style="font-size:15px">'+cpm.baselineFinishDate+'</div><div class="sf muted">计划基线</div></div>'+
+      '<div class="stat-card"><div class="sl">Forecast 完成</div><div class="sv" style="font-size:15px;color:'+(dev>0?'var(--red)':'var(--green)')+'">'+cpm.forecastFinishDate+'</div><div class="sf muted">按当前进度推算</div></div>'+
+      '<div class="stat-card"><div class="sl">预计偏差</div><div class="sv" style="font-size:15px;color:'+(dev>0?'var(--red)':'var(--green)')+'">'+(dev>0?'+'+dev+'天':dev===0?'0天':dev+'天')+'</div><div class="sf" style="color:'+(dev>0?'var(--red)':'var(--muted)')+'">'+(dev>0?'晚于基线':dev===0?'与基线一致':'早于基线')+'</div></div>'+
+      '<div class="stat-card"><div class="sl">关键路径任务</div><div class="sv" style="font-size:15px;color:var(--red)">'+cpm.criticalCount+'</div><div class="sf muted">Total Float ≤ 0</div></div>'+
+    '</div>';
+  }
+
+  function schedMgrTable(cpm){
+    let h='<div class="tbl-wrap mt12"><table class="tbl"><thead><tr><th>任务</th><th>原计划完成</th><th>当前预计完成</th><th>预计偏差</th><th>进度余量</th><th>责任人 / 行动</th></tr></thead><tbody>';
+    cpm.rows.forEach(r=>{
+      const devTxt=r.dev>0?'<span style="color:var(--red);font-weight:600">+'+r.dev+'天</span>':r.dev<0?'<span style="color:var(--green)">'+r.dev+'天</span>':'<span class="muted">按计划</span>';
+      const act=r.critical?(r.dev>0?'关键路径 · 需追回':'关键路径'):'非关键路径';
+      h+='<tr style="cursor:default"><td><b>'+esc(r.name)+'</b>'+(r.gate?' <span class="tl-gate">质量控制</span>':'')+'</td>'+
+        '<td class="muted">'+(r.planEnd||'-')+'</td><td>'+(r.fEF||'-')+'</td><td>'+devTxt+'</td>'+
+        '<td>'+(r.TF<=0?'<span class="badge red">0(关键)</span>':'<span class="badge gray">'+r.TF+'天</span>')+'</td>'+
+        '<td class="small">'+esc(r.owner)+' · '+act+'</td></tr>';
+    });
+    return h+'</tbody></table></div>';
+  }
+
+  function schedProTable(cpm){
+    let h='<div class="tbl-wrap mt12"><table class="tbl"><thead><tr><th>任务</th><th>工期</th><th>前置(FS)</th><th>ES</th><th>EF</th><th>LS</th><th>LF</th><th>Total Float</th><th>关键路径</th><th>Forecast EF</th></tr></thead><tbody>';
+    cpm.rows.forEach(r=>{
+      h+='<tr style="cursor:default"'+(r.critical?' class="cpm-crit"':'')+'><td><b>'+esc(r.name)+'</b></td><td>'+r.dur+'天</td>'+
+        '<td class="small muted">'+(r.deps.length?esc(r.deps.join(', ')):'-')+'</td>'+
+        '<td class="small">'+r.bES+'</td><td class="small">'+r.bEF+'</td><td class="small">'+r.bLS+'</td><td class="small">'+r.bLF+'</td>'+
+        '<td>'+(r.TF<=0?'<span class="badge red">0</span>':'<span class="badge gray">'+r.TF+'</span>')+'</td>'+
+        '<td>'+(r.critical?'<span class="badge red">是</span>':'<span class="badge gray">否</span>')+'</td>'+
+        '<td class="small" style="color:'+(r.dev>0?'var(--red)':'var(--muted)')+'">'+r.fEF+(r.dev>0?' (+'+r.dev+')':'')+'</td></tr>';
+    });
+    return h+'</tbody></table></div>';
+  }
+
+  function schedRootPanel(p, cpm){
+    let h='<div class="grid mt16" style="grid-template-columns:1fr 1fr">';
+    h+='<div class="panel panel-pad" style="border:1px solid var(--line);box-shadow:none"><div class="panel-title">根因任务</div>';
+    if(cpm.root){ const risks=DB.projectRisks(p.id).filter(r=>r.status!=='已关闭');
+      h+='<div class="mt8"><b style="color:var(--red)">'+esc(cpm.root.name)+'</b> <span class="small muted">预计偏差 +'+cpm.root.dev+'天 · 责任人 '+esc(cpm.root.owner)+'</span></div>';
+      h+='<div class="small faint mt8">位于关键路径且最早出现偏差,是后续任务延期的传导源头。</div>';
+      if(risks.length) h+='<div class="mt8 small">关联开放风险:'+risks.slice(0,2).map(r=>esc(r.title)).join(';')+'</div>';
+    } else h+='<div class="empty" style="padding:16px">当前无关键路径偏差,进度与基线一致</div>';
+    h+='</div>';
+    h+='<div class="panel panel-pad" style="border:1px solid var(--line);box-shadow:none"><div class="panel-title">影响链(下游关键任务)</div>';
+    if(cpm.impact.length) h+='<div class="mt8 small">'+cpm.impact.map(x=>'<span class="badge red" style="margin:2px">'+esc(x)+'</span>').join('<span class="muted">→</span>')+'</div><div class="small faint mt8">根因任务若继续延误,将沿关键路径传导至以上任务。</div>';
+    else h+='<div class="empty" style="padding:16px">暂无下游关键任务受影响</div>';
+    h+='</div></div>';
+    h+='<div class="small faint mt8">关键路径:'+cpm.criticalPath.map(esc).join(' → ')+'</div>';
+    return h;
+  }
+
+  function whatIfModal(p, cpm){
+    const opts=cpm.rows.map((r,i)=>'<option value="'+i+'">'+esc(r.name)+'(余量 '+r.TF+'天)</option>').join('');
+    UI.modal({
+      title:'What-if 追回分析(仅内存试算,不修改正式计划)', width:520,
+      body:'<div class="small muted" style="margin-bottom:10px">选择一项任务并输入拟压缩的天数,系统按当前依赖网络在内存中重算 Forecast,判断最终交期能否恢复至基线。试算结果不会保存。</div>'+
+        '<div class="form-grid"><div class="f-field full"><label>任务</label><select id="wi-task">'+opts+'</select></div>'+
+        '<div class="f-field full"><label>拟压缩工期(天)</label><input type="number" id="wi-days" value="2" min="0" max="60"></div></div>'+
+        '<div id="wi-out" class="mt12"></div>',
+      actions:[{label:'关闭'},{label:'重算', primary:true, onClick:()=>{
+        const i=+document.getElementById('wi-task').value;
+        const cut=Math.max(0,parseInt(document.getElementById('wi-days').value,10)||0);
+        const override={}; cpm.rows.forEach((r,ri)=>{ override[ri]=r.dur; }); override[i]=Math.max(0,cpm.rows[i].dur-cut);
+        const sim=computeCPM(p, override);
+        const dev=sim.projectDev;
+        document.getElementById('wi-out').innerHTML='<div class="panel-pad" style="background:'+(dev>0?'var(--red-bg)':'var(--green-bg)')+';border-radius:8px">'+
+          '<div class="small">试算后 Forecast 完成:<b>'+sim.forecastFinishDate+'</b></div>'+
+          '<div class="small">相对 Baseline('+sim.baselineFinishDate+'):'+(dev>0?'<b style="color:var(--red)">仍延期 '+dev+'天</b>':'<b style="color:var(--green)">可恢复至基线</b>')+'</div>'+
+          '<div class="small faint mt8">仅内存试算,未修改正式计划。</div></div>';
+        return false;
+      }}]
+    });
+  }
+
+  function tabSchedule(p){
+    const cpm=computeCPM(p);
+    if(!cpm) return '<div class="empty"><div class="e-ic">▦</div>暂无可排程的执行任务</div>';
+    let h='';
+    h+='<div class="row spread wrap"><div><div class="panel-title">详细排程 · CPM 专业分析</div>'+
+      '<div class="small faint mt8">面向专业项目经理;由现有节点的计划/实际日期与依赖关系纯派生,只读,不构成第二套计划系统。管理里程碑不参与关键路径计算。'+UI.info('Baseline=节点计划基线;Forecast=按当前实际进度与依赖前推;What-if 仅内存试算不修改正式计划。依赖类型为完成-开始(FS),暂不支持 lag 与多种依赖类型。')+'</div></div></div>';
+    h+=schedSummary(cpm);
+    h+='<div class="row spread wrap mt16"><div class="row" style="gap:6px">'+
+      '<button class="btn sm primary" data-sched-view="mgr">管理视图</button>'+
+      '<button class="btn sm" data-sched-view="pro">专业视图(ES/EF/LS/LF)</button></div>'+
+      '<button class="btn sm" id="sched-whatif">What-if 追回分析</button></div>';
+    h+='<div id="sched-mgr">'+schedMgrTable(cpm)+'</div>';
+    h+='<div id="sched-pro" style="display:none">'+schedProTable(cpm)+'</div>';
+    h+=schedRootPanel(p, cpm);
+    return h;
+  }
+
+  function bindSchedule(p){
+    const cpm=computeCPM(p);
+    document.querySelectorAll('[data-sched-view]').forEach(b=>{
+      b.onclick=()=>{
+        const v=b.getAttribute('data-sched-view');
+        document.getElementById('sched-mgr').style.display = v==='mgr'?'':'none';
+        document.getElementById('sched-pro').style.display = v==='pro'?'':'none';
+        document.querySelectorAll('[data-sched-view]').forEach(x=>x.classList.toggle('primary', x===b));
+      };
+    });
+    const wi=document.getElementById('sched-whatif');
+    if(wi) wi.onclick=()=>whatIfModal(p, cpm);
+  }
+
   Project.taskForm = taskForm;
   Project.feedbackForm = feedbackForm;
+  /* 统一完成/跳过节点业务动作:所有入口(执行中心/项目计划/项目详情)调用同一校验 */
+  Project.completeNode = completeNode;
+  Project.skipNode = skipNode;
+  Project.checkForm = checkForm;
   window.Project = Project;
 })();

@@ -14,7 +14,8 @@
     { path:'/pcs/exec',     label:'项目执行' },
     { path:'/pcs/risks',    label:'风险问题' },
     { path:'/pcs/quality',  label:'质量管理' },
-    { path:'/pcs/reviews',  label:'项目复盘' }
+    { path:'/pcs/reviews',  label:'项目复盘' },
+    { path:'/pcs/grades',   label:'分级规则' }
   ];
 
   function sectionOf(path){
@@ -69,6 +70,7 @@
   Router.on('/pcs/risks', (p,q)=>{ renderSide(); renderBottom(); PCS.risks(mount, q); });
   Router.on('/pcs/quality', (p,q)=>{ renderSide(); renderBottom(); PCS.quality(mount, q); });
   Router.on('/pcs/reviews', ()=>{ renderSide(); renderBottom(); PCS.reviews(mount); });
+  Router.on('/pcs/grades', ()=>{ renderSide(); renderBottom(); PCS.grades(mount); });
   Router.on('/pcs/project/:id', (p,q)=>{ renderSide(); renderBottom(); Project.detail(mount, p.id, q); });
   Router.on('/mine', ()=>{ renderSide(); renderBottom(); CRM.mine(mount); });
 

@@ -1,7 +1,7 @@
 /* ===== window.DB:本地数据层(localStorage 持久化,可一键重置为演示数据) ===== */
 (function(){
   const DB_KEY = 'crm_pcs_proto_v3';
-  const DB_VERSION = 4;
+  const DB_VERSION = 6;
   const TODAY = '2026-08-21';
 
   function uid(p){ return (p||'id') + '_' + Math.random().toString(36).slice(2,9); }
@@ -73,6 +73,24 @@
     });
   }
 
+  /* ---------- 管理里程碑(老板明确的三类管理节点;独立于 CPM 执行任务,不参与关键路径计算) ---------- */
+  /* 状态取值:待开始/进行中/已完成/存在问题/不适用;前置节点来源标记 CRM / 前置业务 */
+  const MS_ORDER = ['bizApprove','contractReview','designFreeze','installDone','acceptance','afterSalesEnd'];
+  const MS_NAME = {bizApprove:'商务前置审批', contractReview:'合同评审 / 报价', designFreeze:'设计冻结', installDone:'安装 / 调试进度完成', acceptance:'验收合格', afterSalesEnd:'售后期满'};
+  const MS_TYPE = {bizApprove:'business', contractReview:'contract', designFreeze:'design', installDone:'execution', acceptance:'acceptance', afterSalesEnd:'afterSales'};
+  function makeMilestones(list){
+    return MS_ORDER.map((key,i)=>{
+      const o = (list && list[i]) || {};
+      return {
+        key:key, name:o.name || MS_NAME[key],
+        milestoneType: MS_TYPE[key],
+        sourceSystem: o.src || (MS_TYPE[key]==='business'||MS_TYPE[key]==='contract' ? 'CRM / 前置业务' : 'PCS'),
+        status:o.st||'待开始', owner:o.owner||'',
+        planDate:o.pd||'', actualDate:o.ad||'', version:o.ver||'', note:o.note||''
+      };
+    });
+  }
+
   /* ---------- 种子数据 ---------- */
   function seed(){
     const templates = seedTemplates();
@@ -126,6 +144,17 @@
         status:'executing', planDelivery:'2026-09-20', estDelivery:'2026-09-24',
         riskLevel:'mid', health:'watch', healthReason:'关键设备延期3天,预计交付延后4天',
         costStatus:'watch', qualityStatus:'过程检待执行', createdAt:'2026-06-20',
+        grade:'A', gradeBasis:{amount:'较高', difficulty:'较高'},
+        resources:{director:'刘总', pm:'张伟', tech:'李工', biz:'王芳', prod:'待确认', qa:'质检李工'},
+        milestones: makeMilestones([
+          {st:'已完成', src:'CRM / 前置业务', owner:'销售王芳', pd:'2026-06-10', ad:'2026-06-12'},
+          {st:'已完成', src:'CRM / 前置业务', owner:'销售王芳', pd:'2026-06-15', ad:'2026-06-17'},
+          {st:'已完成', owner:'李工', pd:'2026-07-24', ad:'2026-07-24', ver:'V3.1', note:'后续采购/制造以冻结版本为依据'},
+          {st:'待开始', owner:'安装队周工 / 调试组孙工', pd:'2026-09-26'},
+          {st:'待开始', owner:'张伟', pd:'2026-09-30'},
+          {st:'待开始', note:'售后期时长与起算规则待确认'}
+        ]),
+        closure:{install:{status:'待开始',date:'计划 2026-09-26'}, accept:{status:'待开始',date:'计划 2026-09-30'}, afterSales:{status:'待开始',date:'待进入售后期'}, final:false},
         nodes: makeNodes(T_E,[
           N('d','2026-06-22','2026-06-26','2026-06-22','2026-06-26','张伟'),
           N('d','2026-06-27','2026-07-10','2026-06-27','2026-07-09','李工'),
@@ -149,6 +178,17 @@
         status:'executing', planDelivery:'2026-10-15', estDelivery:'2026-10-22',
         riskLevel:'high', health:'risk', healthReason:'关键设备预计延期3天,过程检计划压缩',
         costStatus:'normal', qualityStatus:'未开始', createdAt:'2026-06-05',
+        grade:'A', gradeBasis:{amount:'较高', difficulty:'较高'},
+        resources:{director:'王总', pm:'刘洋', tech:'周工', biz:'王芳', prod:'待确认', qa:'质检李工'},
+        milestones: makeMilestones([
+          {st:'已完成', src:'CRM / 前置业务', owner:'销售王芳', pd:'2026-05-26', ad:'2026-05-28'},
+          {st:'已完成', src:'CRM / 前置业务', owner:'销售王芳', pd:'2026-05-30', ad:'2026-06-01'},
+          {st:'已完成', owner:'周工', pd:'2026-07-25', ad:'2026-07-25', ver:'V2.0', note:'后续采购/制造以冻结版本为依据'},
+          {st:'待开始', owner:'安装队周工 / 调试组孙工', pd:'2026-10-21'},
+          {st:'待开始', owner:'刘洋', pd:'2026-10-22'},
+          {st:'待开始', note:'售后期时长与起算规则待确认'}
+        ]),
+        closure:{install:{status:'待开始',date:'计划 2026-10-21'}, accept:{status:'待开始',date:'计划 2026-10-22'}, afterSales:{status:'待开始',date:'待进入售后期'}, final:false},
         nodes: makeNodes(T_E,[
           N('d','2026-06-06','2026-06-10','2026-06-06','2026-06-10','刘洋'),
           N('d','2026-06-11','2026-06-30','2026-06-11','2026-07-02','周工'),
@@ -172,6 +212,17 @@
         status:'executing', planDelivery:'2026-09-10', estDelivery:'2026-09-15',
         riskLevel:'mid', health:'watch', healthReason:'客户现场蒸汽条件尚未确认,可能影响进场',
         costStatus:'normal', qualityStatus:'现场待确认', createdAt:'2026-05-28',
+        grade:'B', gradeBasis:{amount:'中等', difficulty:'中等'},
+        resources:{director:'待确认', pm:'张伟', tech:'李工', biz:'陈杰', prod:'待确认', qa:'质检李工'},
+        milestones: makeMilestones([
+          {st:'已完成', src:'CRM / 前置业务', owner:'销售陈杰', pd:'2026-05-27', ad:'2026-05-27'},
+          {st:'已完成', src:'CRM / 前置业务', owner:'销售陈杰', pd:'2026-05-29', ad:'2026-05-29'},
+          {name:'设计冻结(方案确认)', st:'已完成', owner:'李工', pd:'2026-06-20', ad:'2026-06-20', ver:'最终方案'},
+          {st:'待开始', owner:'安装队周工 / 调试组孙工', pd:'2026-09-05'},
+          {st:'待开始', owner:'张伟', pd:'2026-09-10'},
+          {st:'待开始', note:'售后期时长与起算规则待确认'}
+        ]),
+        closure:{install:{status:'待开始',date:'计划 2026-09-05'}, accept:{status:'待开始',date:'计划 2026-09-10'}, afterSales:{status:'待开始',date:'待进入售后期'}, final:false},
         nodes: makeNodes(T_M,[
           N('d','2026-05-30','2026-06-02','2026-05-30','2026-06-02','张伟'),
           N('d','2026-06-03','2026-06-12','2026-06-03','2026-06-12','李工'),
@@ -190,15 +241,26 @@
         crmOppId:'opp-hr', crmBidId:'', fromCRM:true, demo:true,
         status:'executing', planDelivery:'2026-08-28', estDelivery:'2026-08-28',
         riskLevel:'none', health:'normal', healthReason:'', costStatus:'normal', qualityStatus:'正常', createdAt:'2026-06-10',
+        grade:'C', gradeBasis:{amount:'较低', difficulty:'较低'},
+        resources:{director:'待确认', pm:'刘洋', tech:'周工', biz:'陈杰', prod:'待确认', qa:'质检李工'},
+        milestones: makeMilestones([
+          {st:'已完成', src:'CRM / 前置业务', owner:'销售陈杰', pd:'2026-06-11', ad:'2026-06-11'},
+          {st:'已完成', src:'CRM / 前置业务', owner:'销售陈杰', pd:'2026-06-13', ad:'2026-06-13'},
+          {st:'已完成', owner:'周工', pd:'2026-06-25', ad:'2026-06-25', ver:'同规格更换方案'},
+          {st:'已完成', owner:'调试组孙工', pd:'2026-08-19', ad:'2026-08-19'},
+          {st:'待开始', owner:'刘洋', pd:'2026-08-26'},
+          {st:'待开始', note:'售后期时长与起算规则待业务确认'}
+        ]),
+        closure:{install:{status:'已完成',date:'2026-08-19'}, accept:{status:'待开始',date:'计划 2026-08-26'}, afterSales:{status:'待开始',date:'待进入售后期'}, final:false},
         nodes: makeNodes(T_M,[
           N('d','2026-06-12','2026-06-13','2026-06-12','2026-06-13','刘洋'),
           N('d','2026-06-14','2026-06-18','2026-06-14','2026-06-18','周工'),
           N('d','2026-06-19','2026-06-25','2026-06-19','2026-06-25','周工'),
           N('d','2026-06-26','2026-07-30','2026-06-26','2026-07-30','采购王工'),
           N('d','2026-08-02','2026-08-04','2026-08-02','2026-08-04','物流赵工'),
-          N('d','2026-08-10','2026-08-20','2026-08-10','2026-08-20','安装队周工'),
-          N('a','2026-08-21','2026-08-25','2026-08-21','','调试组孙工'),
-          N('p','2026-08-26','2026-08-28','','','刘洋')
+          N('d','2026-08-10','2026-08-18','2026-08-10','2026-08-18','安装队周工'),
+          N('d','2026-08-16','2026-08-19','2026-08-16','2026-08-19','调试组孙工'),
+          N('p','2026-08-24','2026-08-26','','','刘洋')
         ])},
 
       { id:'p-tq', name:'中试溶剂脱水装备项目', customerId:'cus-tq', customerName:'天启生物科技', customerCode:'KH2026005',
@@ -208,6 +270,17 @@
         crmOppId:'opp-tq', crmBidId:'', fromCRM:true, demo:true,
         status:'executing', planDelivery:'2026-11-20', estDelivery:'2026-11-20',
         riskLevel:'low', health:'normal', healthReason:'', costStatus:'normal', qualityStatus:'未开始', createdAt:'2026-08-01',
+        grade:'B', gradeBasis:{amount:'中等', difficulty:'较高'},
+        resources:{director:'待确认', pm:'张伟', tech:'李工', biz:'王芳', prod:'待确认', qa:'质检李工'},
+        milestones: makeMilestones([
+          {st:'已完成', src:'CRM / 前置业务', owner:'销售王芳', pd:'2026-07-28', ad:'2026-07-28'},
+          {st:'已完成', src:'CRM / 前置业务', owner:'销售王芳', pd:'2026-07-31', ad:'2026-07-31'},
+          {st:'进行中', owner:'李工', pd:'2026-09-12', note:'工艺设计推进中'},
+          {st:'待开始', owner:'安装队周工 / 调试组孙工', pd:'2026-11-19'},
+          {st:'待开始', owner:'张伟', pd:'2026-11-20'},
+          {st:'待开始', note:'售后期时长与起算规则待确认'}
+        ]),
+        closure:{install:{status:'待开始',date:'计划 2026-11-19'}, accept:{status:'待开始',date:'计划 2026-11-20'}, afterSales:{status:'待开始',date:'待进入售后期'}, final:false},
         nodes: makeNodes(T_E,[
           N('d','2026-08-03','2026-08-05','2026-08-03','2026-08-05','张伟'),
           N('a','2026-08-06','2026-08-28','2026-08-06','','李工'),
@@ -230,6 +303,17 @@
         crmOppId:'', crmBidId:'', fromCRM:true, demo:true,
         status:'executing', planDelivery:'2026-08-26', estDelivery:'2026-08-26',
         riskLevel:'none', health:'normal', healthReason:'', costStatus:'normal', qualityStatus:'正常', createdAt:'2026-08-10',
+        grade:'C', gradeBasis:{amount:'较低', difficulty:'较低'},
+        resources:{director:'待确认', pm:'刘洋', tech:'孙工', biz:'陈杰', prod:'待确认', qa:'-'},
+        milestones: makeMilestones([
+          {st:'不适用', src:'CRM / 前置业务', note:'售后服务项目,无需商务前置审批'},
+          {st:'不适用', src:'CRM / 前置业务', note:'售后服务工单,无需合同评审/报价'},
+          {st:'不适用', note:'按现场处理方案执行,不适用设计冻结'},
+          {name:'现场处理完成', st:'进行中', owner:'孙工', pd:'2026-08-24'},
+          {name:'客户确认', st:'待开始', owner:'吴厂长', pd:'2026-08-25'},
+          {st:'不适用', note:'售后服务项目不纳入售后期跟踪'}
+        ]),
+        closure:{install:{status:'进行中',date:'预计 2026-08-24'}, accept:{status:'待开始',date:'计划 2026-08-25'}, afterSales:{status:'不适用',date:'-'}, final:false},
         nodes: makeNodes(T_S,[
           N('d','2026-08-11','2026-08-11','2026-08-11','2026-08-11','客服小周'),
           N('d','2026-08-12','2026-08-13','2026-08-12','2026-08-13','孙工'),
@@ -239,13 +323,25 @@
           N('p','2026-08-26','2026-08-26','','','刘洋')
         ])},
 
+      /* ==== DEMO:验收合格、售后期进行中(验证"验收完成 ≠ 最终结项") ==== */
       { id:'p-jh', name:'废水处理装备项目', customerId:'cus-jh', customerName:'金禾实业', customerCode:'KH2026007',
         contractNo:'HT2026-0240', contractAmount:2100000, type:'equipment', typeName:'大型装备项目', templateId:'tpl-equip',
         salesOwner:'王芳', projectOwner:'陈晨', techOwner:'周工', address:'安徽省滁州市',
         req:'高盐废水膜处理', tech:'膜蒸馏成套装备', params:'处理量 3t/h', contact:'朱部长 133****7716',
         crmOppId:'opp-jh', crmBidId:'ZB2026-006', fromCRM:true, demo:true,
-        status:'executing', planDelivery:'2026-08-30', estDelivery:'2026-08-29',
-        riskLevel:'none', health:'normal', healthReason:'', costStatus:'normal', qualityStatus:'出厂检已通过', createdAt:'2026-04-15',
+        status:'completed', planDelivery:'2026-08-30', estDelivery:'2026-08-21',
+        riskLevel:'none', health:'normal', healthReason:'验收合格,进入演示售后周期', costStatus:'normal', qualityStatus:'验收合格', createdAt:'2026-04-15',
+        grade:'B', gradeBasis:{amount:'较高', difficulty:'中等'},
+        resources:{director:'待确认', pm:'陈晨', tech:'周工', biz:'王芳', prod:'待确认', qa:'质检李工'},
+        milestones: makeMilestones([
+          {st:'已完成', src:'CRM / 前置业务', owner:'销售王芳', pd:'2026-04-14', ad:'2026-04-14'},
+          {st:'已完成', src:'CRM / 前置业务', owner:'销售王芳', pd:'2026-04-16', ad:'2026-04-16'},
+          {st:'已完成', owner:'周工', pd:'2026-05-27', ad:'2026-05-27', ver:'V2.2', note:'后续采购/制造以冻结版本为依据'},
+          {st:'已完成', owner:'调试组孙工', pd:'2026-08-20', ad:'2026-08-20'},
+          {st:'已完成', owner:'陈晨', pd:'2026-08-21', ad:'2026-08-21'},
+          {st:'进行中', owner:'陈晨', pd:'2026-10-21', note:'演示售后周期(预计 2026-10-21 期满);实际时长与起算规则待业务确认'}
+        ]),
+        closure:{install:{status:'已完成',date:'2026-08-20'}, accept:{status:'已完成',date:'2026-08-21'}, afterSales:{status:'进行中',date:'演示售后周期 · 预计 2026-10-21 期满'}, final:false},
         nodes: makeNodes(T_E,[
           N('d','2026-04-16','2026-04-20','2026-04-16','2026-04-20','陈晨'),
           N('d','2026-04-21','2026-05-10','2026-04-21','2026-05-09','周工'),
@@ -257,8 +353,8 @@
           N('d','2026-07-30','2026-08-01','2026-07-30','2026-08-01','质检李工'),
           N('d','2026-08-03','2026-08-05','2026-08-03','2026-08-05','物流赵工'),
           N('d','2026-08-08','2026-08-18','2026-08-08','2026-08-18','安装队周工'),
-          N('a','2026-08-19','2026-08-26','2026-08-19','','调试组孙工'),
-          N('p','2026-08-27','2026-08-30','','','陈晨')
+          N('d','2026-08-19','2026-08-20','2026-08-19','2026-08-20','调试组孙工'),
+          N('d','2026-08-21','2026-08-21','2026-08-21','2026-08-21','陈晨')
         ])},
 
       { id:'p-my', name:'膜组年度更换与改造项目', customerId:'cus-my', customerName:'明阳新材料', customerCode:'KH2026009',
@@ -269,6 +365,17 @@
         status:'executing', planDelivery:'2026-08-18', estDelivery:'2026-08-27',
         riskLevel:'high', health:'risk', healthReason:'现场施工已延期,客户窗口期压缩',
         costStatus:'watch', qualityStatus:'正常', createdAt:'2026-05-20',
+        grade:'C', gradeBasis:{amount:'较低', difficulty:'较低'},
+        resources:{director:'待确认', pm:'陈晨', tech:'李工', biz:'陈杰', prod:'待确认', qa:'质检李工'},
+        milestones: makeMilestones([
+          {st:'已完成', src:'CRM / 前置业务', owner:'销售陈杰', pd:'2026-05-21', ad:'2026-05-21'},
+          {st:'已完成', src:'CRM / 前置业务', owner:'销售陈杰', pd:'2026-05-23', ad:'2026-05-23'},
+          {st:'已完成', owner:'李工', pd:'2026-06-10', ad:'2026-06-10', ver:'换膜方案'},
+          {st:'待开始', owner:'安装队周工 / 调试组孙工', pd:'2026-08-17'},
+          {st:'待开始', owner:'陈晨', pd:'2026-08-18'},
+          {st:'待开始', note:'售后期时长与起算规则待确认'}
+        ]),
+        closure:{install:{status:'待开始',date:'计划 2026-08-17'}, accept:{status:'待开始',date:'计划 2026-08-18'}, afterSales:{status:'待开始',date:'待进入售后期'}, final:false},
         nodes: makeNodes(T_M,[
           N('d','2026-05-22','2026-05-24','2026-05-22','2026-05-24','陈晨'),
           N('d','2026-05-25','2026-06-02','2026-05-25','2026-06-02','李工'),
@@ -280,7 +387,7 @@
           N('p','2026-08-18','2026-08-18','','','陈晨')
         ])},
 
-      /* ==== 已完成(复盘 Demo) ==== */
+      /* ==== DEMO:售后期满、最终结项(复盘 Demo) ==== */
       { id:'p-rk', name:'溶剂回收成套装备项目', customerId:'cus-rk', customerName:'瑞康药业', customerCode:'KH2026008',
         contractNo:'HT2025-0188', contractAmount:2600000, type:'equipment', typeName:'大型装备项目', templateId:'tpl-equip',
         salesOwner:'陈杰', projectOwner:'张伟', techOwner:'李工', address:'河北省石家庄市',
@@ -288,6 +395,17 @@
         crmOppId:'opp-rk', crmBidId:'ZB2025-042', fromCRM:true, demo:true,
         status:'completed', planDelivery:'2026-06-10', estDelivery:'2026-06-12',
         riskLevel:'none', health:'normal', healthReason:'', costStatus:'normal', qualityStatus:'已通过', createdAt:'2025-12-20',
+        grade:'A', gradeBasis:{amount:'较高', difficulty:'较高'},
+        resources:{director:'周总', pm:'张伟', tech:'李工', biz:'陈杰', prod:'待确认', qa:'质检李工'},
+        milestones: makeMilestones([
+          {st:'已完成', src:'CRM / 前置业务', owner:'销售陈杰', pd:'2025-12-20', ad:'2025-12-20'},
+          {st:'已完成', src:'CRM / 前置业务', owner:'销售陈杰', pd:'2025-12-21', ad:'2025-12-21'},
+          {st:'已完成', owner:'李工', pd:'2026-02-04', ad:'2026-02-04', ver:'V2.0', note:'后续采购/制造以冻结版本为依据'},
+          {st:'已完成', owner:'安装队周工 / 调试组孙工', pd:'2026-06-05', ad:'2026-06-06'},
+          {st:'已完成', owner:'张伟', pd:'2026-06-10', ad:'2026-06-12'},
+          {st:'已完成', ad:'2026-08-10', note:'演示售后周期(2个月);实际时长与起算规则待业务确认'}
+        ]),
+        closure:{install:{status:'已完成',date:'2026-06-06'}, accept:{status:'已完成',date:'2026-06-12'}, afterSales:{status:'已完成',date:'2026-08-10'}, final:true},
         nodes: makeNodes(T_E,[
           N('d','2025-12-22','2025-12-26','2025-12-22','2025-12-26','张伟'),
           N('d','2025-12-27','2026-01-15','2025-12-27','2026-01-14','李工'),
@@ -311,9 +429,9 @@
       {id:uid('t'), projectId:'p-lh', title:'确认客户现场安装条件', owner:'项目经理张伟', due:'2026-08-26', status:'open'},
       {id:uid('t'), projectId:'p-hx', title:'跟进高压泵到货(预计延期3天)', owner:'采购王工', due:'2026-08-23', status:'open'},
       {id:uid('t'), projectId:'p-yd', title:'客户现场蒸汽/吊装条件确认', owner:'项目经理张伟', due:'2026-08-25', status:'open'},
-      {id:uid('t'), projectId:'p-hr', title:'调试参数确认', owner:'调试组孙工', due:'2026-08-24', status:'open'},
+      {id:uid('t'), projectId:'p-hr', title:'验收资料准备', owner:'刘洋', due:'2026-08-25', status:'open'},
       {id:uid('t'), projectId:'p-my', title:'与客户确认新停车窗口', owner:'陈晨', due:'2026-08-22', status:'open'},
-      {id:uid('t'), projectId:'p-jh', title:'验收资料准备', owner:'陈晨', due:'2026-08-27', status:'open'}
+      {id:uid('t'), projectId:'p-jh', title:'制定演示售后期回访计划', owner:'陈晨', due:'2026-09-05', status:'open'}
     ];
 
     /* ---------- 风险与问题 ---------- */
@@ -514,7 +632,7 @@
       const act = p.nodes.filter(n=>n.status==='active').map(n=>n.name);
       if(act.length) return act.join('/');
       const next = p.nodes.find(n=>n.status==='pending'||n.status==='blocked'||n.status==='delayed');
-      if(p.status==='completed') return '已完成';
+      if(p.status==='completed') return this.lifecycle(p);
       return next? next.name : '待启动';
     },
     bucketOf(p){
@@ -528,10 +646,53 @@
       let done = 0;
       p.nodes.forEach(n=>{ if(n.status==='done') done+=n.w; else if(n.status==='skipped'){} else if(n.status==='active') done+=n.w*0.4; });
       return Math.min(99, Math.round(done/tot*100)) === 99 && p.status==='completed' ? 100 : Math.min(100, Math.round(done/tot*100));
-    }
+    },
+    /* ---------- 三层状态派生:A执行状态 / B验收状态 / C售后·结项状态 ---------- */
+    /* 项目级不显示笼统"已完成";最终结项 = 安装调试完成 + 验收合格 + 售后期满(或不适用售后) */
+    closureFinal(p){
+      const cl = p.closure || {};
+      if(cl.final) return true;
+      const ok = s=>s && s.status==='已完成';
+      const na = s=>s && s.status==='不适用';
+      return ok(cl.install) && ok(cl.accept) && (ok(cl.afterSales) || na(cl.afterSales));
+    },
+    execStatus(p){
+      const cl = p.closure || {};
+      if(cl.install && cl.install.status==='已完成') return '安装/调试完成';
+      if(cl.install && cl.install.status==='进行中') return '安装调试中';
+      const act = p.nodes.filter(n=>n.status==='active').map(n=>n.name);
+      return act.length ? '执行中 · '+act.join('/') : '执行中';
+    },
+    acceptStatus(p){
+      const cl = p.closure || {};
+      if(cl.accept && cl.accept.status==='已完成') return '验收合格';
+      return '待验收';
+    },
+    afterSalesStatus(p){
+      const cl = p.closure || {};
+      if(cl.afterSales && cl.afterSales.status==='不适用') return '不适用';
+      if(this.closureFinal(p)) return '售后期满 · 已结项';
+      if(cl.afterSales && cl.afterSales.status==='进行中') return '售后期';
+      return '未进入售后';
+    },
+    lifecycle(p){
+      const cl = p.closure || {};
+      if(this.closureFinal(p)) return '已结项';
+      if(cl.accept && cl.accept.status==='已完成') return '售后期';
+      if(cl.install && cl.install.status==='已完成') return '待验收';
+      return '执行中';
+    },
+    currentMilestone(p){
+      const ms = p.milestones || [];
+      return ms.find(m=>m.status==='进行中'||m.status==='存在问题') || ms.find(m=>m.status==='待开始') || null;
+    },
+    gradeTagText(p){ return p.grade ? p.grade+'级项目' : ''; }
   };
 
   window.DB = DB;
+  window.MS_ORDER = MS_ORDER;
+  window.MS_NAME = MS_NAME;
+  window.MS_TYPE = MS_TYPE;
   window.uid = uid;
   window.esc = esc;
   window.fmtMoney = fmtMoney;

@@ -1,0 +1,8 @@
+schema_version: 1
+module_path: center
+title: 项目执行中心(单项目视角)
+scope:
+    - js/center.js
+source_files: []
+depends_on: []
+related_to: []

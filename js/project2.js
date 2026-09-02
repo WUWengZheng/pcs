@@ -91,7 +91,7 @@
   Project2.tabReview = function(p){
     const rv = DB.projectReview(p.id);
     if(p.status!=='completed' && !rv){
-      return '<div class="empty"><div class="e-ic">✎</div>项目完成后进入复盘<div class="small faint mt8">当前项目仍在执行中;完成「验收」节点后可发起复盘</div></div>';
+      return '<div class="empty"><div class="e-ic">✎</div>项目执行完成后进入复盘<div class="small faint mt8">当前项目仍在执行中;「验收合格」(执行完成)后可发起复盘。注意:验收合格 ≠ 最终结项,售后期满后才最终结项</div></div>';
     }
     if(!rv){
       return '<div class="empty"><div class="e-ic">✎</div>项目已完成,待复盘<div class="mt12"><button class="btn primary" id="rv-add">发起复盘</button></div></div>';
